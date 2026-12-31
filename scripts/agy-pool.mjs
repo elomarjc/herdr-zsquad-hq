@@ -606,16 +606,17 @@ async function cmdStatus(args) {
   for (const t of live) {
     const info = await inspectTerminal(t, state, { refresh });
     if (!info) continue;
-    // Seed OS default usage if this tab matches OS default login and lacks cached readings
+    // Prefer live OS default usage whenever this tab matches OS default login (avoids stale 100% screen reads)
     if (info.account && osEmail && info.account === osEmail && osUsage) {
-      info.geminiWeekly = info.geminiWeekly ?? osUsage.geminiWeekly;
-      info.gemini5h = info.gemini5h ?? osUsage.gemini5h;
-      info.geminiWeeklyReset = info.geminiWeeklyReset ?? formatResetIso(osUsage.geminiWeeklyReset);
-      info.gemini5hReset = info.gemini5hReset ?? formatResetIso(osUsage.gemini5hReset);
-      info.claudeWeekly = info.claudeWeekly ?? osUsage.claudeWeekly;
-      info.claude5h = info.claude5h ?? osUsage.claude5h;
-      info.claudeWeeklyReset = info.claudeWeeklyReset ?? formatResetIso(osUsage.claudeWeeklyReset);
-      info.claude5hReset = info.claude5hReset ?? formatResetIso(osUsage.claude5hReset);
+      info.geminiWeekly = osUsage.geminiWeekly ?? info.geminiWeekly;
+      info.gemini5h = osUsage.gemini5h ?? info.gemini5h;
+      info.geminiWeeklyReset = formatResetIso(osUsage.geminiWeeklyReset) ?? info.geminiWeeklyReset;
+      info.gemini5hReset = formatResetIso(osUsage.gemini5hReset) ?? info.gemini5hReset;
+      info.claudeWeekly = osUsage.claudeWeekly ?? info.claudeWeekly;
+      info.claude5h = osUsage.claude5h ?? info.claude5h;
+      info.claudeWeeklyReset = formatResetIso(osUsage.claudeWeeklyReset) ?? info.claudeWeeklyReset;
+      info.claude5hReset = formatResetIso(osUsage.claude5hReset) ?? info.claude5hReset;
+      state.terminals[t.address] = info;
     }
     infos.push(info);
   }
