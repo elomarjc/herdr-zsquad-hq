@@ -5,6 +5,8 @@ const GITHUB_ROOT = "{{REPOS_ROOT_ESC}}";
 const GITHUB_NORM = GITHUB_ROOT.replace(/\\/g, "/").toLowerCase();
 const ICON_SYNC_SCRIPT = "{{USER_HOME_ESC}}\\.config\\herdr-app\\mods\\anime-side\\sync-space-icons.py";
 const IGNORED = new Set();
+// Set to true only if you want every folder in your repos root auto-opened as a live Space.
+const AUTO_CREATE_SPACES = false;
 const COOLDOWN_MS = 15000;
 
 function norm(p) {
@@ -26,9 +28,11 @@ export class GithubSpaceSync {
     this.busy = false;
     this.iconSyncing = false;
     this.cooldown = new Map();
+    this.repos = [];
+    this.reposKey = "";
 
     if (checking()) return;
-    cx.timer.after(2000, (cx) => cx.spawn(() => this.tick(cx)));
+    cx.timer.after(400, (cx) => cx.spawn(() => this.tick(cx)));
     cx.timer.every(5000, (cx) => cx.spawn(() => this.tick(cx)));
   }
 
@@ -56,6 +60,17 @@ export class GithubSpaceSync {
         diskDirs.set(low, { name, path: `${GITHUB_ROOT}\\${name}` });
       }
 
+      const nextRepos = [...diskDirs.values()]
+        .sort((a, b) => a.name.toLowerCase().localeCompare(b.name.toLowerCase()))
+        .map((d) => ({ name: d.name, path: d.path, norm: norm(d.path) }));
+      const nextKey = nextRepos.map((r) => r.norm).join("|");
+      let reposChanged = false;
+      if (nextKey !== this.reposKey) {
+        this.repos = nextRepos;
+        this.reposKey = nextKey;
+        reposChanged = true;
+      }
+
       const localSpaces = spaces().filter((s) => !s.machine);
       const spaceByNormFolder = new Set();
       const spaceByName = new Set();
@@ -66,15 +81,17 @@ export class GithubSpaceSync {
 
       let changed = false;
 
-      // Auto-add new GitHub folders without stealing focus
-      for (const [low, dir] of diskDirs) {
-        const folderNorm = norm(dir.path);
-        if (spaceByNormFolder.has(folderNorm) || spaceByName.has(low)) continue;
-        const key = `add:${folderNorm}`;
-        if (this.inCooldown(key, now)) continue;
-        this.markCooldown(key, now);
-        run("space.new", { name: dir.name, folder: dir.path, focus: false });
-        changed = true;
+      // Auto-add new GitHub folders without stealing focus (disabled by default to avoid idle shells)
+      if (AUTO_CREATE_SPACES) {
+        for (const [low, dir] of diskDirs) {
+          const folderNorm = norm(dir.path);
+          if (spaceByNormFolder.has(folderNorm) || spaceByName.has(low)) continue;
+          const key = `add:${folderNorm}`;
+          if (this.inCooldown(key, now)) continue;
+          this.markCooldown(key, now);
+          run("space.new", { name: dir.name, folder: dir.path, focus: false });
+          changed = true;
+        }
       }
 
       // Auto-close Herdr Spaces only when their direct GitHub folder was deleted from disk
@@ -99,6 +116,10 @@ export class GithubSpaceSync {
               cx.notify();
             } catch {}
           });
+      } else if (reposChanged) {
+        try {
+          cx.notify();
+        } catch {}
       }
     } catch {
       // Ignore transient filesystem read errors

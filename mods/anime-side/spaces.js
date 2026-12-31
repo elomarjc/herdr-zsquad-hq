@@ -158,6 +158,10 @@ export class SpaceList {
       for (const state of Object.values(this.reconnecting)) state.busy = false;
     } catch { this.reconnecting = {}; }
     try { this.folded = new Set(JSON.parse(localStorage.getItem("machines.folded") ?? "[]")); } catch { this.folded = new Set(); }
+    try {
+      const savedReposFold = localStorage.getItem("github.repos.folded");
+      this.reposFolded = savedReposFold === null ? true : JSON.parse(savedReposFold);
+    } catch { this.reposFolded = true; }
     this.animTick = 0;
     if (checking()) return;
     cx.timer.every(120, cx => {
@@ -833,6 +837,76 @@ export class SpaceList {
       .child(logo ?? (emoji ? div().text_size(14).child(emoji)
         : letterMark(w.name, STRONG[shared("space.colors")?.[w.id] ?? DEFAULT_COLOR] ?? fill, 18, 10.5)))
       .child(div().absolute().right(2).text_size(10).text_color(tone(t, w.status)).child(glyph(w.status))));
+  }
+
+  githubReposSection(t, sp, repos = []) {
+    if (!repos || repos.length === 0) return [];
+    const openFolders = new Set();
+    const openNames = new Set();
+    for (const s of sp) {
+      if (s.machine) continue;
+      if (s.folder) openFolders.add(s.folder.replace(/\\/g, "/").replace(/\/+$/, "").toLowerCase());
+      if (s.name) openNames.add(s.name.trim().toLowerCase());
+    }
+    const available = repos.filter((r) => !openFolders.has(r.norm) && !openNames.has(r.name.toLowerCase()));
+    if (available.length === 0) return [];
+
+    const folded = this.reposFolded;
+    const head = h_flex()
+      .id("github-repos-toggle")
+      .h(28)
+      .mt(8)
+      .flex_none()
+      .px(8)
+      .gap(6)
+      .items_center()
+      .rounded(7)
+      .border_t(1)
+      .border_color(t.border)
+      .pt(4)
+      .text_size(11.5)
+      .font_medium()
+      .text_color(t.dim)
+      .cursor_pointer()
+      .hover((s) => s.bg(t.hover).text_color(t.foreground))
+      .tooltip(folded ? "Show closed GitHub repos" : "Hide closed GitHub repos")
+      .on_click((_e, cx) => {
+        this.reposFolded = !this.reposFolded;
+        this.save("github.repos.folded", this.reposFolded);
+        cx.notify();
+      })
+      .child(svg(`mods/workspace-chrome/chevron-${folded ? "right" : "down"}.svg`).size(11).flex_none())
+      .child(div().flex_1().min_w(0).truncate().child("GitHub Repos"))
+      .child(div().flex_none().text_size(10.5).text_color(t.dim).opacity(0.85).child(String(available.length)));
+
+    if (folded) return [head];
+
+    const items = available.map((repo, idx) => {
+      const logo = spaceIcon(t, repo.name, 16);
+      const fallbackColor = markFill(t, PALETTE[idx % PALETTE.length][0]);
+      return h_flex()
+        .id(`gh-repo-${repo.name.toLowerCase()}`)
+        .h(28)
+        .px(8)
+        .gap(9)
+        .flex_none()
+        .items_center()
+        .rounded(7)
+        .cursor_pointer()
+        .text_size(12.5)
+        .text_color(t.muted)
+        .hover((s) => s.bg(t.hover).text_color(t.foreground))
+        .tooltip(`Add "${repo.name}" as a Space`)
+        .on_click((_e, cx) => {
+          run("space.new", { name: repo.name, folder: repo.path, focus: true });
+          cx.notify();
+        })
+        .child(logo ?? letterMark(repo.name, fallbackColor, 16, 9.5))
+        .child(div().flex_1().min_w(0).truncate().child(repo.name))
+        .child(svg("mods/workspace-chrome/plus.svg").size(11).flex_none().text_color(t.dim).opacity(0.75));
+    });
+
+    return [head, ...items];
   }
 
   rows(t, collapsed, sp) {
