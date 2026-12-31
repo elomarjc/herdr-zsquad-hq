@@ -1,4 +1,4 @@
-// Live Workers Dock — clean left-sidebar view showing ONLY what each worker is doing right now.
+// Live Workers Dock — clean, scrollable terminal reply mirror in the left sidebar.
 // Quota/usage/timers live exclusively in the anime-hq War Room console on the right.
 
 import { View, div } from "gpui-kit";
@@ -33,83 +33,119 @@ function shortModel(modelStr = "") {
   const m = s.match(/(Helium|Neon|Sonnet|Opus|Flash|Pro|Carbon|Hydrogen)(?:\s+[\d.]+)?\s*·\s*(low|medium|high|xhigh)/i);
   if (m) {
     const tier = m[2].toLowerCase() === "medium" ? "med" : m[2].toLowerCase();
-    return `${m[1]} · ${tier}`;
+    return `${m[1]} ${tier}`;
   }
-  return s.length > 20 ? s.slice(0, 19) + "…" : s;
+  return s.length > 16 ? s.slice(0, 15) + "…" : s;
 }
 
 function shortAcc(email = "") {
   return String(email || "").split("@")[0];
 }
 
-function tidyLine(s) {
-  return String(s || "")
-    .replace(/^\[[\d:]+\]\s*/, "")
-    .replace(/^⎿\s*/, "")
-    .replace(/^[⡿⣟⣯⣷⣾⣽⣻⢿]\s*/, "")
-    .replace(/Set-Location\s+"[^"]+";\s*/i, "")
-    .replace(/\s+/g, " ")
-    .trim();
+function detectRepo(text = "") {
+  const m = String(text).match(/Desktop[\\/]Github[\\/]([A-Za-z0-9._-]+)/i);
+  return m ? m[1] : null;
 }
 
-function extractLiveActivity(rawText, status) {
+/**
+ * Extract the actual latest assistant reply (verbatim paragraphs/bullets!) from `hc read`,
+ * matching what the user sees inside the terminal itself. Falls back to active checklist/step
+ * lines while the agent is still running tools.
+ */
+function extractTerminalReply(rawText, status) {
   const clean = stripAnsi(rawText || "");
-  const lines = clean
-    .split(/\r?\n/)
-    .map((l) => l.trim())
-    .filter(Boolean)
-    .filter((l) => {
-      if (/^[─━═╭╮╰╯│┌┐└┘_>?\s]+$/.test(l)) return false;
-      if (/for shortcuts|esc to cancel|Auto mode:|shift\+tab to cycle|ctrl\+o to expand/i.test(l)) return false;
-      if (/^(?:auto\s*·\s*)?(?:Gemini|Claude|Orchestrator)\s.*·\s*(?:low|medium|high|xhigh)\s*$/i.test(l)) return false;
-      if (/^▸?\s*Thought for/i.test(l)) return false;
-      if (/^[▄▀█\s]+$/.test(l)) return false;
-      if (/^Tip:\s*Press esc/i.test(l)) return false;
-      if (/^\$OutputEncoding|try\s*\{\s*\$OutputEncoding/i.test(l)) return false;
-      if (/^\{\{USER_HOME\}\}|^`\{\{USER_HOME\}\}/i.test(l)) return false;
-      return true;
-    });
+  const allLines = clean.split(/\r?\n/).map((l) => l.trimEnd());
 
-  if (lines.length === 0) return [status === "idle" ? "Standing by" : "Working…"];
+  // Capture any running background task hint from the bottom bar before stripping
+  const bgMatch = allLines.findLast((l) => /●\s*\[\d+:\d+:\d+\].*\brunning\b/i.test(l));
+  const bgLine = bgMatch ? bgMatch.trim().replace(/^●\s*/, "").slice(0, 68) : "";
 
-  // Prefer checklist progress + steps when a worker is executing a multi-step plan
-  const stepIdx = lines.findLastIndex((l) => /^\d+\/\d+\s+steps|^[⡿⣟⣯⣷⣾⣽⣻⢿]\s+\d+\/\d+/i.test(l));
-  if (stepIdx !== -1) {
-    const out = [tidyLine(lines[stepIdx])];
-    const checks = lines
-      .slice(stepIdx + 1)
-      .filter((l) => /^[✓●○]\s+/.test(l))
-      .slice(0, 5)
-      .map((l) => l.replace(/\s+/g, " ").trim());
-    out.push(...checks);
-    return out.slice(0, 6);
+  // Drop bottom input box, shortcut bar, and status bar (search from bottom for the box divider above `>`)
+  let cut = allLines.length;
+  for (let i = allLines.length - 1; i >= Math.max(0, allLines.length - 12); i--) {
+    if (/^[─━]{10,}$/.test(allLines[i].trim())) {
+      cut = i;
+    } else if (/^\s*>\s*$/.test(allLines[i]) || /for shortcuts|esc to cancel|Auto mode:/i.test(allLines[i])) {
+      cut = Math.min(cut, i);
+    }
+  }
+  const body = allLines.slice(0, cut);
+
+  // Strip trailing empty lines
+  while (body.length > 0 && !body[body.length - 1].trim()) body.pop();
+  if (body.length === 0) return { paragraphs: [status === "idle" ? "Ready." : "Working…"], bgLine, repo: null };
+
+  // Check if there is an active checklist at the bottom (`N/M steps ...`)
+  const stepIdx = body.findLastIndex((l) => /^\s*[⡿⣟⣯⣷⣾⣽⣻⢿]?\s*\d+\/\d+\s+steps/i.test(l));
+  const lastToolIdx = body.findLastIndex((l) =>
+    /^\s*(?:[●○]\s+(?:Ran|Explored|Edited|Wrote|Read|Searched|Running|Thought|Killed|Created)|[▸○]\s*Thought for|>\s+\S)/.test(l),
+  );
+
+  let selected = [];
+  if (stepIdx !== -1 && stepIdx >= lastToolIdx) {
+    selected = body
+      .slice(stepIdx)
+      .map((l) => l.trim().replace(/^[⡿⣟⣯⣷⣾⣽⣻⢿]\s*/, "").replace(/^⎿\s*/, ""))
+      .filter((l) => l && !/ctrl\+o to expand/i.test(l));
+  } else {
+    // Walk back from end to the line right after the last tool/thought/prompt marker
+    let start = lastToolIdx === -1 ? Math.max(0, body.length - 12) : lastToolIdx + 1;
+    // Skip any blank or continuation lines of the tool call header (lines still indented inside a wrapped tool summary)
+    while (start < body.length && (!body[start].trim() || /ctrl\+o to expand|\brunning\b/i.test(body[start]))) {
+      start++;
+    }
+    selected = body.slice(start).map((l) => l.trim());
   }
 
-  // Prefer active tool action / non-boilerplate tail lines
-  const meaningful = lines
-    .map((l) => tidyLine(l))
-    .filter((l) => l.length > 2 && !/^Running command…/i.test(l));
+  // Filter out pure border/logo noise
+  selected = selected.filter((l) => {
+    if (/^[─━═╭╮╰╯│┌┐└┘▄▀█\s]+$/.test(l)) return false;
+    if (/ctrl\+o to expand|shift\+tab to cycle|Tip:\s*Press esc/i.test(l)) return false;
+    return true;
+  });
 
-  // Dedupe consecutive repeats
-  const deduped = [];
-  for (const ln of meaningful) {
-    if (deduped[deduped.length - 1] !== ln) deduped.push(ln);
+  // Group wrapped terminal lines into clean paragraphs while keeping bullet lines separate
+  const paragraphs = [];
+  let cur = "";
+  const flush = () => {
+    if (cur.trim()) paragraphs.push(cur.trim());
+    cur = "";
+  };
+  for (const ln of selected) {
+    if (!ln) {
+      flush();
+      continue;
+    }
+    if (/^(?:[•✓●○-]\s+|\d+\.\s+)/.test(ln)) {
+      flush();
+      paragraphs.push(ln);
+      continue;
+    }
+    cur = cur ? `${cur} ${ln}` : ln;
   }
+  flush();
 
-  const tail = deduped.slice(-4);
-  return tail.length ? tail : [status === "idle" ? "Standing by" : "Working…"];
+  const repo = detectRepo(clean.slice(-2500));
+  if (paragraphs.length === 0) {
+    return {
+      paragraphs: [status === "working" ? "Working…" : status === "idle" ? "Ready." : "Waiting…"],
+      bgLine,
+      repo,
+    };
+  }
+  return { paragraphs, bgLine, repo };
 }
 
-function statusMeta(status) {
-  if (status === "working") return { label: "LIVE", color: "#f59e0b", bg: "#f59e0b1f", ring: "#f59e0b55" };
-  if (status === "blocked") return { label: "WAIT", color: "#ef4444", bg: "#ef44441f", ring: "#ef444466" };
-  if (status === "done") return { label: "DONE", color: "#10b981", bg: "#10b9811f", ring: "#10b98144" };
-  return { label: "IDLE", color: "#64748b", bg: "#64748b1a", ring: "#33415588" };
+function statusDotColor(status) {
+  if (status === "working") return "#f59e0b";
+  if (status === "blocked") return "#ef4444";
+  if (status === "done") return "#10b981";
+  return "#64748b";
 }
 
 export default class WorkersDock extends View {
   init(_props, cx) {
-    this.previews = new Map();
+    this.views = new Map();
     this.poolTerminals = null;
     this.polling = false;
     this.collapsed = shared("workersDock.collapsed") === true;
@@ -162,20 +198,21 @@ export default class WorkersDock extends View {
       const curFocused = focused()?.terminal;
       await Promise.all(
         list.map(async (a) => {
-          if (a.address === curFocused && a.status === "working") {
-            this.previews.set(a.address, [
-              "Active Commander tab",
-              "Coordinating & tracking live workers",
-            ]);
+          if (a.address === curFocused) {
+            this.views.set(a.address, {
+              paragraphs: [a.status === "working" ? "Replying in this tab…" : "Current active tab."],
+              bgLine: "",
+              repo: null,
+            });
             return;
           }
           try {
             const res = await hc(["read", a.address]);
             if (res?.code === 0 && res.stdout) {
-              this.previews.set(a.address, extractLiveActivity(res.stdout, a.status));
+              this.views.set(a.address, extractTerminalReply(res.stdout, a.status));
             }
           } catch {
-            // keep previous preview
+            // keep previous view
           }
         }),
       );
@@ -206,78 +243,56 @@ export default class WorkersDock extends View {
     const t = theme();
     const list = agents();
     const curFocused = focused()?.terminal ?? null;
-    const liveCount = list.filter((a) => a.status === "working").length;
-    const waitCount = list.filter((a) => a.status === "blocked").length;
     const autoOn = shared("agy.autoSwitch") === true;
 
-    const pill = (id, label, bg, fg, border, onClick, tip) =>
-      h_flex()
+    const headerBtn = (id, label, active, onClick, tip) =>
+      div()
         .id(id)
-        .h(18)
-        .px(7)
-        .items_center()
-        .rounded(5)
-        .border_1()
-        .border_color(border)
-        .bg(bg)
+        .px(6)
+        .py(2)
+        .rounded(4)
         .text_size(9.5)
-        .font_semibold()
-        .text_color(fg)
+        .font_medium()
+        .text_color(active ? "#6ee7b7" : t.dim)
+        .bg(active ? "#064e3b66" : "#00000000")
         .cursor_pointer()
+        .hover((s) => s.text_color(t.foreground))
         .when(Boolean(tip), (el) => el.tooltip(tip))
         .on_click(onClick)
         .child(label);
 
     const header = h_flex()
       .w_full()
-      .h(30)
+      .h(28)
       .px(12)
       .items_center()
       .justify_between()
-      .gap(6)
       .flex_none()
       .child(
-        h_flex()
-          .items_center()
-          .gap(7)
-          .min_w(0)
-          .child(
-            div()
-              .text_size(10)
-              .font_bold()
-              .text_color(t.dim)
-              .child("WORKERS"),
-          )
-          .when(liveCount > 0, (el) =>
-            el.child(div().text_size(10).font_semibold().text_color("#f59e0b").child(`${liveCount} live`)),
-          )
-          .when(waitCount > 0, (el) =>
-            el.child(div().text_size(10).font_semibold().text_color("#ef4444").child(`${waitCount} wait`)),
-          ),
+        div()
+          .text_size(10)
+          .font_semibold()
+          .text_color(t.dim)
+          .child("WORKERS"),
       )
       .child(
         h_flex()
           .items_center()
-          .gap(5)
-          .flex_none()
+          .gap(4)
           .child(
-            pill(
+            headerBtn(
               "wd-auto-switch",
-              autoOn ? "Auto" : "Manual",
-              autoOn ? "#064e3b88" : t.raised,
-              autoOn ? "#6ee7b7" : t.dim,
-              autoOn ? "#10b98166" : t.input,
+              autoOn ? "Auto-switch" : "Manual",
+              autoOn,
               (_e, cx) => this.toggleAutoSwitch(cx),
-              autoOn ? "Auto-switch ON (click to switch to Manual)" : "Auto-switch OFF (click to enable)",
+              "Toggle automatic account switching when a turn finishes",
             ),
           )
           .child(
-            pill(
+            headerBtn(
               "wd-collapse",
-              this.collapsed ? "+" : "–",
-              t.raised,
-              t.muted,
-              t.input,
+              this.collapsed ? "Show" : "Hide",
+              false,
               (_e, cx) => this.toggleCollapse(cx),
               this.collapsed ? "Expand workers" : "Collapse workers",
             ),
@@ -296,145 +311,132 @@ export default class WorkersDock extends View {
     const cards = list.map((a) => {
       const isHere = a.address === curFocused;
       const meta = this.poolTerminals?.[a.address] ?? null;
-      const st = statusMeta(a.status);
       const name = meta?.account ? shortAcc(meta.account) : (a.tab_name || a.address);
       const model = shortModel(meta?.model);
-      const lines = this.previews.get(a.address) ?? [
-        isHere ? "Active Commander tab" : (a.status === "idle" ? "Standing by" : "Working…"),
-      ];
-      const borderColor = isHere ? "#38bdf877" : st.ring;
+      const dotCol = statusDotColor(a.status);
+      const view = this.views.get(a.address) ?? {
+        paragraphs: [isHere ? "Current active tab." : (a.status === "idle" ? "Ready." : "Working…")],
+        bgLine: "",
+        repo: null,
+      };
+      const isOwnRepo = a.space_name && !/command center/i.test(a.space_name);
+      const repoLabel = isOwnRepo ? a.space_name : (view.repo || null);
 
       return v_flex()
         .id(`wd-card-${a.address}`)
         .w_full()
         .flex_1()
-        .min_h(92)
-        .px(12)
-        .py(10)
-        .gap(8)
-        .rounded(10)
+        .min_h(96)
+        .px(11)
+        .py(9)
+        .gap(6)
+        .rounded(8)
         .border_1()
-        .border_color(borderColor)
-        .bg(isHere ? "#0f172a88" : t.raised)
+        .border_color(isHere ? "#38bdf866" : a.status === "working" ? "#f59e0b55" : t.input)
+        .bg(isHere ? "#0f172a77" : t.raised)
         .overflow_hidden()
         .cursor_pointer()
-        .tooltip(
-          isHere
-            ? `${name} (${a.address}) — current tab`
-            : `Click to peek ${name} (${a.address}) · ↗ to jump`,
-        )
+        .tooltip(isHere ? `${name} — current tab` : `Click to peek ${name} · Open to jump`)
         .on_click(() => {
           if (!isHere) this.peek(a);
         })
-        // Top row: status dot, name, LIVE/DONE pill, Jump button
+        // Single crisp header line: dot + name + inline model + optional Open action
         .child(
-          v_flex()
+          h_flex()
             .w_full()
-            .gap(2)
+            .items_center()
+            .justify_between()
+            .gap(6)
             .flex_none()
             .child(
               h_flex()
-                .w_full()
+                .flex_1()
+                .min_w(0)
                 .items_center()
-                .justify_between()
-                .gap(6)
+                .gap(5)
+                .child(div().size(6).rounded(99).bg(dotCol).flex_none())
                 .child(
-                  h_flex()
-                    .flex_1()
-                    .min_w(0)
-                    .items_center()
-                    .gap(6)
-                    .child(div().size(6.5).rounded(99).bg(st.color).flex_none())
-                    .child(
-                      div()
-                        .text_size(12)
-                        .font_semibold()
-                        .text_color(t.foreground)
-                        .truncate()
-                        .child(name),
-                    )
-                    .when(isHere, (el) =>
-                      el.child(div().text_size(9.5).text_color("#7dd3fc").flex_none().child("here")),
-                    ),
-                )
-                .child(
-                  h_flex()
-                    .items_center()
-                    .gap(4)
+                  div()
+                    .text_size(11.5)
+                    .font_semibold()
+                    .text_color(t.foreground)
                     .flex_none()
-                    .child(
-                      div()
-                        .px(5)
-                        .py(1.5)
-                        .rounded(4)
-                        .bg(st.bg)
-                        .text_size(8.5)
-                        .font_bold()
-                        .text_color(st.color)
-                        .child(st.label),
-                    )
-                    .when(!isHere, (el) =>
-                      el.child(
-                        div()
-                          .id(`wd-jump-${a.address}`)
-                          .px(5)
-                          .py(1)
-                          .rounded(4)
-                          .border_1()
-                          .border_color(t.input)
-                          .bg(t.background)
-                          .text_size(9.5)
-                          .font_semibold()
-                          .text_color(t.muted)
-                          .cursor_pointer()
-                          .tooltip(`Jump directly to ${name} (${a.address})`)
-                          .on_click((_e, cx) => {
-                            cx.stop_propagation();
-                            this.jumpTo(a);
-                          })
-                          .child("↗"),
-                      ),
-                    ),
+                    .child(name),
+                )
+                .when(Boolean(model), (el) =>
+                  el.child(
+                    div()
+                      .text_size(9.5)
+                      .text_color(t.dim)
+                      .truncate()
+                      .child(model),
+                  ),
                 ),
             )
-            // Subtle model line only (no usage %, no reset timers!)
-            .when(Boolean(model), (el) =>
+            .when(!isHere, (el) =>
               el.child(
                 div()
-                  .pl(12.5)
-                  .text_size(10)
+                  .id(`wd-jump-${a.address}`)
+                  .text_size(9.5)
+                  .font_medium()
                   .text_color(t.dim)
-                  .truncate()
-                  .child(model),
+                  .cursor_pointer()
+                  .flex_none()
+                  .hover((s) => s.text_color(t.foreground))
+                  .tooltip(`Switch to ${name}`)
+                  .on_click((_e, cx) => {
+                    cx.stop_propagation();
+                    this.jumpTo(a);
+                  })
+                  .child("Open"),
               ),
             ),
         )
-        // Spacious live activity block
+        // Subtle active repo indicator when working inside a repo from Command Center
+        .when(Boolean(repoLabel), (el) =>
+          el.child(
+            div()
+              .text_size(9.5)
+              .font_medium()
+              .text_color("#7dd3fc")
+              .flex_none()
+              .child(repoLabel),
+          ),
+        )
+        // Scrollable verbatim terminal reply body — ZERO clipping!
         .child(
           v_flex()
+            .id(`wd-body-${a.address}`)
             .w_full()
             .flex_1()
             .min_h(0)
-            .gap(3.5)
-            .overflow_hidden()
+            .gap(4)
+            .overflow_y_scroll()
             .children(
-              lines.map((ln, idx) =>
+              view.paragraphs.map((p) =>
                 div()
                   .w_full()
                   .text_size(10.5)
-                  .line_height(1.28)
+                  .line_height(1.36)
                   .text_color(
-                    ln.startsWith("✓")
+                    p.startsWith("✓")
                       ? "#6ee7b7"
-                      : ln.startsWith("●")
+                      : p.startsWith("●")
                         ? "#fde68a"
-                        : ln.startsWith("○")
-                          ? t.dim
-                          : idx === 0
-                            ? (isHere ? "#bae6fd" : t.foreground)
-                            : t.muted,
+                        : t.muted,
                   )
-                  .child(ln),
+                  .child(p),
+              ),
+            )
+            .when(Boolean(view.bgLine), (el) =>
+              el.child(
+                div()
+                  .w_full()
+                  .pt(2)
+                  .text_size(9.5)
+                  .text_color("#f59e0b")
+                  .truncate()
+                  .child(`Running: ${view.bgLine}`),
               ),
             ),
         );
@@ -453,7 +455,7 @@ export default class WorkersDock extends View {
           .min_h(0)
           .px(10)
           .pb(10)
-          .gap(10)
+          .gap(9)
           .overflow_hidden()
           .children(cards),
       );
