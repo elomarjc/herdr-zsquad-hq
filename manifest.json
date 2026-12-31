@@ -5,6 +5,7 @@
   "included_custom_assets": [
     "mods/anime-hq/sprites/ (warroom-scene-0/1/2/3.png Ideogram 4.6 holders, character sprites, talk patches, tent glows, PPT assets)",
     "mods/anime-side/assets/command-center-banner.png and command-center.png",
+    "mods/account-switch/ (native dialog to switch/auto-switch to the soonest-resetting account tab)",
     "layouts/anime-hq.json",
     "scripts/agy-pool.mjs, scripts/squad-delegate.mjs, scripts/switch-agy.mjs"
   ],

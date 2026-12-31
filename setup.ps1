@@ -112,6 +112,7 @@ New-Item -ItemType Directory -Force -Path `
 Write-Host "`nInstalling Herdr mods & layout..." -ForegroundColor Cyan
 Copy-Item (Join-Path $KitRoot "mods\anime-hq") -Destination (Join-Path $HerdrDir "mods\") -Recurse -Force
 Copy-Item (Join-Path $KitRoot "mods\anime-side") -Destination (Join-Path $HerdrDir "mods\") -Recurse -Force
+Copy-Item (Join-Path $KitRoot "mods\account-switch") -Destination (Join-Path $HerdrDir "mods\") -Recurse -Force
 Copy-Item (Join-Path $KitRoot "layouts\anime-hq.json") -Destination (Join-Path $HerdrDir "layouts\anime-hq.json") -Force
 
 # Copy & personalize scripts
@@ -131,7 +132,7 @@ foreach ($name in @("agy-pool.mjs", "squad-delegate.mjs", "switch-agy.mjs")) {
 }
 
 # Personalize installed anime-hq & anime-side references
-foreach ($rel in @("mods\anime-hq\main.js", "mods\anime-hq\voice_engine.py", "mods\anime-hq\rvc_server.py", "mods\anime-side\github-sync.js", "mods\anime-side\sync-space-icons.py")) {
+foreach ($rel in @("mods\anime-hq\main.js", "mods\anime-hq\voice_engine.py", "mods\anime-hq\rvc_server.py", "mods\anime-side\github-sync.js", "mods\anime-side\sync-space-icons.py", "mods\account-switch\main.js")) {
   $p = Join-Path $HerdrDir $rel
   if (-not (Test-Path $p)) { continue }
   $c = Get-Content $p -Raw -Encoding UTF8
@@ -213,6 +214,7 @@ if (Test-Path $herdrExe) {
   Write-Host "`nValidating installed Herdr mods..." -ForegroundColor Cyan
   & $herdrExe check (Join-Path $HerdrDir "mods\anime-hq")
   & $herdrExe check (Join-Path $HerdrDir "mods\anime-side")
+  & $herdrExe check (Join-Path $HerdrDir "mods\account-switch")
 }
 
 # 11. Next steps & multi-account warm-tab guide

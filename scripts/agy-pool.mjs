@@ -25,6 +25,7 @@ import { promisify } from "node:util";
 const execFileAsync = promisify(execFile);
 
 const HC = "{{USER_HOME_ESC}}\\AppData\\Local\\Programs\\herdr-core\\herdr-core.exe";
+const HERDR_APP = "{{USER_HOME_ESC}}\\AppData\\Local\\Programs\\herdr-app\\herdr-app.exe";
 const AGY = "{{USER_HOME_ESC}}\\AppData\\Local\\agy\\bin\\agy.EXE";
 const HERDR_DIR = "{{USER_HOME_ESC}}\\.config\\herdr-app";
 const STATE_PATH = path.join(HERDR_DIR, "agy-pool-state.json");
@@ -424,6 +425,59 @@ function resolveModelSpec(input) {
   };
 }
 
+function modelMatchesSpec(modelStr, spec) {
+  if (!modelStr || !spec) return false;
+  if (spec.pool === "claude") return /claude/i.test(modelStr);
+  if (spec.id === "gemini-helium-high") return /helium.*high/i.test(modelStr);
+  if (spec.id === "gemini-4-neon-medium") return /neon.*medium/i.test(modelStr);
+  if (spec.id === "gemini-4-neon-high") return /neon.*high/i.test(modelStr);
+  return new RegExp(spec.id, "i").test(modelStr);
+}
+
+async function focusHerdrTerminal(addr) {
+  if (!addr || !fs.existsSync(HERDR_APP)) return false;
+  let spaceId = null;
+  let tabId = null;
+  let paneId = null;
+  try {
+    const { stdout } = await execFileAsync(HERDR_APP, ["ls"], { encoding: "utf8", timeout: 5000 });
+    const data = JSON.parse(stdout);
+    for (const sp of data.spaces || []) {
+      for (const tab of sp.tabs || []) {
+        for (const term of tab.terminals || []) {
+          if (term.terminal === addr) {
+            spaceId = sp.id || null;
+            tabId = tab.id || null;
+            paneId = term.pane || null;
+            break;
+          }
+        }
+        if (tabId) break;
+      }
+      if (tabId) break;
+    }
+  } catch {
+    // Fallback to direct terminal focus below
+  }
+
+  let focusedAny = false;
+  const tryDo = async (args) => {
+    try {
+      await execFileAsync(HERDR_APP, ["do", ...args], { encoding: "utf8", timeout: 5000 });
+      focusedAny = true;
+    } catch {
+      // ignore individual command failure
+    }
+  };
+
+  if (spaceId) await tryDo(["space.select", "--id", spaceId]);
+  if (tabId) await tryDo(["tab.select", "--id", tabId]);
+  if (paneId) await tryDo(["pane.focus", "--pane", paneId]);
+  else await tryDo(["pane.focus", "--terminal", addr]);
+  if (!focusedAny) await tryDo(["agent.focus", "--terminal", addr]);
+  return focusedAny;
+}
+
 async function switchModelOnTerminal(addr, specInput) {
   const spec = resolveModelSpec(specInput);
   if (addr === SELF_ADDR) {
@@ -442,10 +496,7 @@ async function switchModelOnTerminal(addr, specInput) {
   const after = await hcAsync(["read", addr]);
   const newModel = parseStatusBarModel(after);
   const confirmed =
-    (spec.pool === "claude" && /claude/i.test(newModel || "")) ||
-    (spec.id === "gemini-helium-high" && /helium.*high/i.test(newModel || "")) ||
-    (spec.id === "gemini-4-neon-medium" && /neon.*medium/i.test(newModel || "")) ||
-    (spec.id === "gemini-4-neon-high" && /neon.*high/i.test(newModel || "")) ||
+    modelMatchesSpec(newModel, spec) ||
     new RegExp(spec.id, "i").test(stripAnsi(after).slice(-400));
 
   if (!confirmed) {
@@ -496,14 +547,19 @@ function recommendModelForAccount(info, { stepUp = false } = {}) {
   return null;
 }
 
-function buildHandoffPrompt(source, contextTail, { extraTask = "", targetModel = null } = {}) {
+function buildHandoffPrompt(source, contextTail, { extraTask = "", targetModel = null, reason = "auto" } = {}) {
   const modelLine = targetModel
     ? `Use ${targetModel.label} (switch via /model only if needed).`
     : `Default to Gemini Helium (High), step up to standalone Gemini Neon (Medium/High) only for hard bugs/deep audits, or fall back to Claude Sonnet 5.5 (Medium) if Gemini quota hits 0%.`;
 
+  const reasonLine =
+    reason === "quota" || (reason === "auto" && source.quotaHit)
+      ? `Previous account/session hit quota limit. Please continue this work seamlessly in:`
+      : `Switching to the soonest-resetting account so expiring quota isn't wasted. Please continue this work seamlessly in:`;
+
   const lines = [
     `[AGY-POOL HANDOFF from ${source.address} (${source.where}${source.account ? ` | ${source.account}` : ""})]`,
-    `Previous account/session hit quota limit. Please continue this work seamlessly in:`,
+    reasonLine,
     `  Workspace folder: ${source.cwd}`,
     modelLine,
     ``,
@@ -638,10 +694,13 @@ async function cmdHandoff(args) {
   }
   const dryRun = args.includes("--dry-run");
   const stepUp = args.includes("--step-up");
+  const noFocus = args.includes("--no-focus");
   const toIdx = args.indexOf("--to");
   const explicitTo = toIdx !== -1 ? args[toIdx + 1] : null;
   const taskIdx = args.indexOf("--task");
   const extraTask = taskIdx !== -1 ? args[taskIdx + 1] : "";
+  const reasonIdx = args.indexOf("--reason");
+  const reason = reasonIdx !== -1 ? args[reasonIdx + 1] : "auto";
 
   const state = loadState();
   const live = listLiveAgyTerminals();
@@ -703,7 +762,7 @@ async function cmdHandoff(args) {
   const rawScreen = await hcAsync(["read", source.address]);
   const contextTail = extractContextTail(rawScreen);
   const targetModel = recommendModelForAccount(target, { stepUp });
-  const prompt = buildHandoffPrompt(source, contextTail, { extraTask, targetModel });
+  const prompt = buildHandoffPrompt(source, contextTail, { extraTask, targetModel, reason });
 
   fs.writeFileSync(LAST_HANDOFF_PATH, prompt, "utf8");
 
@@ -714,7 +773,7 @@ async function cmdHandoff(args) {
     return;
   }
 
-  if (targetModel && target.address !== SELF_ADDR && target.status === "idle") {
+  if (targetModel && target.address !== SELF_ADDR && target.status === "idle" && !modelMatchesSpec(target.model, targetModel)) {
     const sw = await switchModelOnTerminal(target.address, targetModel.id).catch(() => ({ ok: false }));
     if (sw.ok) {
       console.log(`Set target ${target.address} model -> ${targetModel.label}`);
@@ -722,6 +781,10 @@ async function cmdHandoff(args) {
   }
 
   await hcAsync(["send", target.address, prompt]);
+  if (!noFocus) {
+    const focused = await focusHerdrTerminal(target.address);
+    if (focused) console.log(`Focused tab -> ${target.address}`);
+  }
   console.log(`Handoff sent: ${source.address} (${source.where}) -> ${target.address} (${target.where} | ${target.account || "unknown"})`);
   console.log(`Saved copy: ${LAST_HANDOFF_PATH}`);
 }

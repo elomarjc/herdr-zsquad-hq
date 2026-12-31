@@ -8,6 +8,10 @@ import {
   exec,
   readTextFile,
   setAgentOrder,
+  openOverlay,
+  notify,
+  shared,
+  setShared,
   checking,
   window,
 } from "herdr";
@@ -295,6 +299,117 @@ export default class AnimeHQ extends View {
       if (this.autoTalk) this.drainNextHand(cx2);
       this.pollPoolState(cx2);
       this.bubbleTick = (this.bubbleTick + 1) % 10000;
+    });
+  }
+
+  parseResetMinutes(str) {
+    if (!str) return Infinity;
+    const s = String(str).trim().toLowerCase();
+    if (s === "ok" || s === "full") return Infinity;
+    if (s === "now") return 0;
+    let mins = 0;
+    const d = s.match(/(\d+)\s*d/);
+    const h = s.match(/(\d+)\s*h/);
+    const m = s.match(/(\d+)\s*m/);
+    if (d) mins += parseInt(d[1], 10) * 1440;
+    if (h) mins += parseInt(h[1], 10) * 60;
+    if (m) mins += parseInt(m[1], 10);
+    return mins > 0 ? mins : Infinity;
+  }
+
+  fmtResetMinutes(mins) {
+    if (!Number.isFinite(mins)) return "";
+    if (mins < 60) return `${mins}m`;
+    if (mins < 1440) return `${Math.floor(mins / 60)}h ${mins % 60}m`;
+    return `${Math.floor(mins / 1440)}d ${Math.floor((mins % 1440) / 60)}h`;
+  }
+
+  soonestInfoForAccount(email) {
+    const d = email ? this.poolAccounts?.[email.toLowerCase()] : null;
+    if (!d) return { mins: Infinity, resetStr: "", quotaStr: "" };
+    const gOk = (d.geminiWeekly ?? 100) > 1 && (d.gemini5h ?? 100) > 1;
+    const cOk = (d.claudeWeekly ?? 100) > 1 && (d.claude5h ?? 100) > 1;
+    const gMin = gOk ? Math.min(this.parseResetMinutes(d.gemini5hReset), this.parseResetMinutes(d.geminiWeeklyReset)) : Infinity;
+    const cMin = cOk ? Math.min(this.parseResetMinutes(d.claude5hReset), this.parseResetMinutes(d.claudeWeeklyReset)) : Infinity;
+    const mins = Math.min(gMin, cMin);
+    const quotaStr = gOk
+      ? `G ${d.gemini5h ?? "?"}% 5h`
+      : cOk
+        ? `C ${d.claudeWeekly ?? "?"}% wk`
+        : "low";
+    return { mins, resetStr: this.fmtResetMinutes(mins), quotaStr, ok: gOk || cOk };
+  }
+
+  maybeSuggestAccountSwitch(finishedAddr) {
+    if (checking() || !this.poolAccounts || !this.poolTerminals) return;
+    const snoozeUntil = Number(shared("agy.switchSnoozeUntil") ?? 0);
+    if (Date.now() < snoozeUntil) return;
+
+    const live = agents();
+    const fromAgent = live.find((a) => a.address === finishedAddr);
+    if (!fromAgent || !/command center/i.test(fromAgent.space_name ?? "")) return;
+    const fromMeta = this.poolTerminals[finishedAddr];
+    if (!fromMeta?.account) return;
+    const fromSoon = this.soonestInfoForAccount(fromMeta.account);
+
+    // Find best idle Command Center tab on a DIFFERENT account with sooner reset timer
+    const candidates = live
+      .filter((a) => a.address !== finishedAddr && a.status === "idle" && /command center/i.test(a.space_name ?? ""))
+      .map((a) => {
+        const meta = this.poolTerminals[a.address];
+        if (!meta?.account || meta.account.toLowerCase() === fromMeta.account.toLowerCase()) return null;
+        const soon = this.soonestInfoForAccount(meta.account);
+        if (!soon.ok) return null;
+        return { addr: a.address, tab: a.tab, pane: a.pane, account: meta.account, ...soon };
+      })
+      .filter(Boolean)
+      .sort((a, b) => a.mins - b.mins);
+
+    const best = candidates[0];
+    if (!best) return;
+    const noticeablySooner = best.mins + 15 < fromSoon.mins;
+    if (!noticeablySooner) return;
+
+    const focusBest = () => {
+      if (best.tab) run("tab.select", { id: best.tab });
+      if (best.pane) run("pane.focus", { pane: best.pane });
+      else run("pane.focus", { terminal: best.addr });
+      run("agent.focus", { terminal: best.addr });
+    };
+
+    setShared("agy.switchSnoozeUntil", Date.now() + 60 * 1000);
+    if (shared("agy.autoSwitch") === true) {
+      focusBest();
+      exec("node", [AGY_POOL_SCRIPT, "handoff", finishedAddr, "--to", best.addr, "--reason", "reset"], { timeout: 20000 })
+        .then(() => {
+          focusBest();
+          notify({
+            title: `Auto-switched to ${best.account.split("@")[0]} (${best.addr})`,
+            body: `Resets soonest (${best.resetStr}). Context handed off cleanly.`,
+            level: "success",
+            timeout: 5000,
+          });
+        })
+        .catch(() => {});
+      return;
+    }
+
+    openOverlay({
+      mod: "account-switch",
+      kind: "dialog",
+      width: 470,
+      height: 245,
+      props: {
+        fromAddr: finishedAddr,
+        fromAccount: fromMeta.account,
+        fromReset: fromSoon.resetStr,
+        toAddr: best.addr,
+        toTab: best.tab,
+        toPane: best.pane,
+        toAccount: best.account,
+        toReset: best.resetStr,
+        toQuota: best.quotaStr,
+      },
     });
   }
 
@@ -2143,6 +2258,9 @@ export default class AnimeHQ extends View {
       const prev = this.prevStatus.get(addr);
       if (prev === "working" && entry.state === "done" && !checking()) {
         this.triggerTaskSummary(hid, entry, metas.get(addr) ?? {}, _cx);
+      }
+      if (prev === "working" && (entry.state === "done" || entry.state === "idle") && !checking()) {
+        this.maybeSuggestAccountSwitch(addr);
       }
       this.prevStatus.set(addr, entry.state);
     }
