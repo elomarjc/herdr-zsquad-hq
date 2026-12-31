@@ -54,6 +54,7 @@ if ($NonInteractive) {
   $commandCenterName = "Command Center"
   $accounts = @()
   $installVoices = $false
+  $commanderVoiceMode = "clone"
 } else {
   Write-Host ""
   $commanderName = Read-Host "Your Commander name (shown in HQ & briefings) [Commander]"
@@ -81,6 +82,19 @@ if ($NonInteractive) {
   if (-not $SkipVoices -and $hasPy) {
     $vAns = Read-Host "`nDownload exact studio voice stack (Kokoro v1.0 ONNX + .zsquad-rvc-venv with infer-rvc-python/CUDA)? [y/N]"
     $installVoices = ($vAns -match "^y(es)?$")
+  }
+
+  Write-Host "`nCommander seat voice setup:" -ForegroundColor Cyan
+  Write-Host "  [1] Clone your own voice (Chatterbox zero-shot clip or Applio RVC v2)"
+  Write-Host "  [2] Use a ready-made installable Kokoro v1.0 ONNX voice & swap character later"
+  $cmdVoiceChoice = Read-Host "Choose [1/2] (default: 1)"
+  if ($cmdVoiceChoice -eq "2") {
+    $cmdKokoroVoice = Read-Host "Pick Commander base voice (am_michael | bm_daniel | am_onyx | bm_george) [am_michael]"
+    if ([string]::IsNullOrWhiteSpace($cmdKokoroVoice)) { $cmdKokoroVoice = "am_michael" }
+    $commanderVoiceMode = "preset:$cmdKokoroVoice"
+  } else {
+    $commanderVoiceMode = "clone"
+    Write-Host "  -> Record a clean 15-60s dry WAV to clone_refs\commander.wav (or train RVC v2 via Applio -> rvc_models\jacob\)." -ForegroundColor Yellow
   }
 }
 
@@ -170,6 +184,7 @@ $cfgObj = @{
     claudeFallback = "claude-sonnet-5-5-medium"
   }
   prioritizeSoonestReset = $true
+  commanderVoiceMode = $commanderVoiceMode
 }
 $cfgObj | ConvertTo-Json -Depth 5 | Set-Content (Join-Path $HerdrDir "zsquad-config.json") -Encoding UTF8
 

@@ -360,8 +360,8 @@ class Handler(BaseHTTPRequestHandler):
             hero = str(data.get("hero", "")).lower()
             text = str(data.get("text", "")).strip()
             dst = Path(data.get("output", ""))
-            if hero not in MODEL_CACHE:
-                self._send(400, {"ok": False, "error": f"model not loaded: {hero}"})
+            if hero not in MODEL_CFG:
+                self._send(400, {"ok": False, "error": f"unknown hero: {hero}"})
                 return
             if not text:
                 self._send(400, {"ok": False, "error": "empty text"})
@@ -371,21 +371,26 @@ class Handler(BaseHTTPRequestHandler):
                 return
 
             vname, spd, lg = MODEL_CFG[hero]["kokoro"]
+            has_rvc = hero in MODEL_CACHE
             t0 = time.time()
-            # Run Kokoro CPU synthesis -> in-memory float32 -> RVC GPU -> single WAV write
+            # Run Kokoro CPU synthesis -> in-memory float32 -> RVC GPU (when .pth installed) -> single WAV write
             with LOCK:
                 ph = phonemize_with_lexicon(KOKORO, text, lg)
                 samples, sr = KOKORO.create(text, voice=vname, speed=spd, lang=lg, phonemes=ph or None, trim=False)
                 samples = _trim_silence(np.asarray(samples, dtype=np.float32), sr)
-                # Pad leading/trailing silence so short 1-word utterances aren't smeared by HuBERT/RMVPE boundary windows
-                samples = np.concatenate([
-                    np.zeros(int(sr * 0.22), dtype=np.float32),
-                    samples,
-                    np.zeros(int(sr * 0.26), dtype=np.float32),
-                ])
                 t_tts = time.time()
-                audio_opt, final_sr = _run_rvc_cached(hero, (samples, sr))
-                audio_opt = _trim_silence(np.asarray(audio_opt), final_sr, thresh=0.008, pad_ms=65)
+                if has_rvc:
+                    # Pad leading/trailing silence so short 1-word utterances aren't smeared by HuBERT/RMVPE boundary windows
+                    padded = np.concatenate([
+                        np.zeros(int(sr * 0.22), dtype=np.float32),
+                        samples,
+                        np.zeros(int(sr * 0.26), dtype=np.float32),
+                    ])
+                    audio_opt, final_sr = _run_rvc_cached(hero, (padded, sr))
+                    audio_opt = _trim_silence(np.asarray(audio_opt), final_sr, thresh=0.008, pad_ms=65)
+                else:
+                    # Clean studio Kokoro v1.0 ONNX direct output until user drops a custom/cloned .pth into rvc_models/<hero>/
+                    audio_opt, final_sr = samples, sr
                 t_rvc = time.time()
 
             dst.parent.mkdir(parents=True, exist_ok=True)
@@ -395,6 +400,7 @@ class Handler(BaseHTTPRequestHandler):
             self._send(200, {
                 "ok": True,
                 "hero": hero,
+                "engine": "kokoro+rvc" if has_rvc else "kokoro",
                 "output": str(out_wav),
                 "tts_sec": round(t_tts - t0, 2),
                 "rvc_sec": round(t_rvc - t_tts, 2),

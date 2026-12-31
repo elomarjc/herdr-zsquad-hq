@@ -53,10 +53,12 @@ Place each character's trained **RVC v2 `.pth` + `.index`** in:
 
 Exact base Kokoro + RVC tuning used in `rvc_server.py`:
 
-| Character | Kokoro Voice | Speed | Locale | `index_inf` | `protect` |
-| :--- | :--- | :---: | :---: | :---: | :---: |
-| **`jacob`** (Commander) | `am_michael` | `1.06` | `en-us` | `0.55` | `0.45` |
-| **`sheikh`** | `am_onyx` | `0.95` | `en-us` | `0.65` | `0.33` |
+> **Note:** Jacob's private `jacob.pth` and `sheikh.pth` weights are **not** distributed in this repo. On a fresh install, **`rvc_server.py` automatically outputs the full studio `Kokoro v1.0 ONNX` voice** (`am_michael` for Commander, `am_onyx` deep baritone for Mentor, etc.) until you drop your own cloned or public `.pth`/`.index` files into `rvc_models/<id>/` — zero crashes and zero downgrade to robotic `edge-tts`.
+
+| Character | Kokoro Voice | Speed | Locale | `index_inf` | `protect` | Notes |
+| :--- | :--- | :---: | :---: | :---: | :---: | :--- |
+| **`jacob`** *(Commander)* | `am_michael` *(prompted)* | `1.06` | `en-us` | `0.55` | `0.45` | **Clone your own voice** (or pick a ready-made Kokoro / public RVC v2 character voice) |
+| **`sheikh`** *(Mentor)* | `am_onyx` *(installable)* | `0.95` | `en-us` | `0.65` | `0.33` | Public deep studio baritone ready out of the box (no private `sheikh.pth` bundled) |
 | **`goku`** | `am_eric` | `1.08` | `en-us` | `0.65` | `0.42` |
 | **`vegeta`** | `bm_george` | `1.08` | `en-gb` | `0.65` | `0.33` |
 | **`gohan`** | `am_eric` | `1.04` | `en-us` | `0.65` | `0.33` |
