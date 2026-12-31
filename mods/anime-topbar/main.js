@@ -3,7 +3,7 @@
 
 import { View, div, svg, image } from "gpui-kit";
 import { h_flex } from "gpui-base";
-import { spaces, panes, focused, run, shared, theme, layout, window, home } from "herdr";
+import { spaces, panes, focused, run, shared, setShared, theme, layout, window, home } from "herdr";
 
 const stop = (_e, cx) => cx.stop_propagation();
 
@@ -52,6 +52,56 @@ export default class AnimeTopbar extends View {
     const program = activePane?.program ?? null;
     const tabLabel = activeTab?.name || program?.name || "Terminal";
     const cwd = shortPath(activePane?.cwd || foc?.cwd || activeSpace?.folder || "");
+
+    const rawHint = shared("agy.switchHint");
+    const hint =
+      rawHint && rawHint.name && (!rawHint.until || Date.now() < rawHint.until) && rawHint.addr !== foc?.terminal
+        ? rawHint
+        : null;
+    const switchPill = hint
+      ? h_flex()
+          .id("tb-switch-hint")
+          .h(22)
+          .px(8)
+          .gap(6)
+          .flex_none()
+          .items_center()
+          .rounded(6)
+          .border_1()
+          .border_color("#10b98166")
+          .bg("#064e3b88")
+          .text_size(10.5)
+          .font_medium()
+          .text_color("#a7f3d0")
+          .cursor_pointer()
+          .hover((s) => s.bg("#065f46bb"))
+          .tooltip(`${hint.name} resets sooner (${hint.resetStr}${hint.quotaStr ? ` · ${hint.quotaStr}` : ""}) — click to switch`)
+          .on_mouse_down("left", stop)
+          .on_click(() => {
+            setShared("agy.switchHint", null);
+            if (hint.tab) run("tab.select", { id: hint.tab });
+            if (hint.pane) run("pane.focus", { pane: hint.pane });
+            else if (hint.addr) run("pane.focus", { terminal: hint.addr });
+            if (hint.addr) run("agent.focus", { terminal: hint.addr });
+          })
+          .child(div().size(5.5).rounded(99).bg("#34d399").flex_none())
+          .child(div().child(`Switch to ${hint.name} · ${hint.resetStr}`))
+          .child(
+            div()
+              .id("tb-switch-dismiss")
+              .pl(2)
+              .text_color("#6ee7b7")
+              .hover((s) => s.text_color("#ffffff"))
+              .tooltip("Dismiss")
+              .on_mouse_down("left", stop)
+              .on_click((_e, cx) => {
+                cx.stop_propagation();
+                setShared("agy.switchHint", null);
+                setShared("agy.switchSnoozeUntil", Date.now() + 15 * 60 * 1000);
+              })
+              .child("×"),
+          )
+      : null;
 
     const captionSize = windows ? 28 : 22;
     const winIcon = (name) => svg(`mods/tabs/win-${name}.svg`).size(windows ? 15 : 13);
@@ -149,6 +199,7 @@ export default class AnimeTopbar extends View {
           .items_center()
           .gap(4)
           .flex_none()
+          .when(Boolean(switchPill), (el) => el.child(switchPill))
           .when(enabled.includes("files"), (el) =>
             el.child(
               iconBtn(

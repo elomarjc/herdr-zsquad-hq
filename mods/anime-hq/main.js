@@ -402,17 +402,17 @@ export default class AnimeHQ extends View {
     const noticeablySooner = best.mins + 15 < fromSoon.mins;
     if (!noticeablySooner) return;
 
-    // Use a small native right-side toast notification — zero giant dialog, zero auto-pasting!
+    // Show a subtle clickable pill in anime-topbar (above the terminal, never over Z-Squad!)
     setShared("agy.switchSnoozeUntil", Date.now() + 15 * 60 * 1000);
     const shortName = best.account.split("@")[0];
-    notify({
-      title: `Switch to ${shortName}?`,
-      body: `Resets in ${best.resetStr} (${best.quotaStr}) · Click to switch`,
-      level: "info",
-      timeout: 12000,
-      action: best.tab
-        ? { name: "tab.select", args: { id: best.tab } }
-        : { name: "agent.focus", args: { terminal: best.addr } },
+    setShared("agy.switchHint", {
+      tab: best.tab || null,
+      pane: best.pane || null,
+      addr: best.addr,
+      name: shortName,
+      resetStr: best.resetStr,
+      quotaStr: best.quotaStr,
+      until: Date.now() + 2 * 60 * 1000,
     });
   }
 
