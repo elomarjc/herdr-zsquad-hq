@@ -3,7 +3,7 @@
 Turn [Herdr](https://herdr.dev) into your own animated squad HQ — talk to your agents, delegate across repos, track live briefings on the wall TV, and monitor multi-account quota tanks on the table.
 
 <p align="center">
-  <img src="docs/demo.gif" alt="Herdr Z-Squad HQ demo" width="100%" />
+  <img src="docs/preview-full-hq.png" alt="Full Herdr Z-Squad HQ workspace" width="100%" />
 </p>
 
 ## What’s Included (Complete Setup)
@@ -19,7 +19,7 @@ Turn [Herdr](https://herdr.dev) into your own animated squad HQ — talk to your
 | **Agent Instructions** | `AGENTS.md`, `templates/GEMINI.md.template` | Teaches your AI to auto-match a voice when swapping characters, respect GPU VRAM, and route tasks properly. |
 
 <p align="center">
-  <img src="docs/preview-tv-deck.png" alt="Presentation TV live briefing screen" width="80%" />
+  <img src="docs/demo.gif" alt="Animated Command Center card & 1/2/3-bay quota console demo" width="90%" />
 </p>
 
 ## Setup
