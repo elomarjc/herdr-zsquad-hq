@@ -74,7 +74,7 @@ const urgency = (s) => RANK[s] ?? 0;
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 
 function containedRect(rw, rh) {
-  const scale = Math.min(rw / SCENE_W, rh / SCENE_H);
+  const scale = Math.max(rw / SCENE_W, rh / SCENE_H);
   const w = SCENE_W * scale;
   const h = SCENE_H * scale;
   return { x: (rw - w) / 2, y: (rh - h) / 2, w, h };
@@ -968,33 +968,29 @@ export default class AnimeHQ extends View {
       );
   }
 
-  renderControlStrip(rect, rw) {
-    // Ultra-clean top strip: Auto-Talk toggle + Repeat button only (processing bar now sits right under the speaker's name card!)
-    const topY = rect.y >= 32 ? Math.max(4, Math.round(rect.y - 28)) : 6;
-    const barW = Math.min(rw - 12, Math.round(rect.w));
-    const leftX = Math.round((rw - barW) / 2);
-
+  renderControlStrip(rect) {
+    // Sleek minimal floating controls tucked cleanly onto the thin dark wood strip above the TV
+    const topY = Math.max(3, Math.round(rect.y + (38 / SCENE_H) * rect.h * 0.2));
     return h_flex()
       .id("wr-voice-controls")
       .absolute()
-      .left(leftX)
+      .right(10)
       .top(topY)
-      .w(barW)
-      .h(22)
-      .px(2)
+      .h(18)
       .items_center()
-      .gap(6)
+      .gap(5)
       .child(
-        h_flex()
+        div()
           .id("wr-autotalk-btn")
-          .px(7)
-          .py(3)
-          .gap(4)
-          .items_center()
+          .px(6)
+          .py(1.5)
           .rounded(4)
-          .bg(this.autoTalk ? "#14532d" : "#111827dd")
-          .border(1)
-          .border_color(this.autoTalk ? "#22c55e" : "#334155")
+          .bg(this.autoTalk ? "#064e3bcc" : "#0b0e15bb")
+          .border_1()
+          .border_color(this.autoTalk ? "#10b98188" : "#33415588")
+          .text_size(8.8)
+          .font_medium()
+          .text_color(this.autoTalk ? "#6ee7b7" : "#94a3b8")
           .cursor_pointer()
           .tooltip(
             this.autoTalk
@@ -1005,26 +1001,20 @@ export default class AnimeHQ extends View {
             cx.stop_propagation();
             this.toggleAutoTalk(cx);
           })
-          .child(div().size(5).rounded_full().bg(this.autoTalk ? "#22c55e" : "#64748b"))
-          .child(
-            div()
-              .text_size(8.4)
-              .font_semibold()
-              .text_color(this.autoTalk ? "#dcfce7" : "#cbd5e1")
-              .child(this.autoTalk ? "Auto-Talk ON" : "Auto-Talk OFF"),
-          ),
+          .child(this.autoTalk ? "Auto-Talk" : "Muted"),
       )
       .child(
-        h_flex()
+        div()
           .id("wr-replay-btn")
-          .px(7)
-          .py(3)
-          .gap(3.5)
-          .items_center()
+          .px(6)
+          .py(1.5)
           .rounded(4)
-          .bg("#111827dd")
-          .border(1)
-          .border_color("#334155")
+          .bg("#0b0e15aa")
+          .border_1()
+          .border_color("#33415566")
+          .text_size(8.8)
+          .font_medium()
+          .text_color(this.lastSpoken ? "#cbd5e1" : "#64748b")
           .cursor_pointer()
           .tooltip(
             this.lastSpoken?.text
@@ -1035,13 +1025,7 @@ export default class AnimeHQ extends View {
             cx.stop_propagation();
             this.replayLastSpoken(cx);
           })
-          .child(
-            div()
-              .text_size(8.4)
-              .font_semibold()
-              .text_color(this.lastSpoken ? "#e2e8f0" : "#64748b")
-              .child("↻ Repeat"),
-          ),
+          .child("Repeat"),
       );
   }
 
@@ -2296,9 +2280,10 @@ export default class AnimeHQ extends View {
       .child(
         image(sceneSprite)
           .absolute()
-          .top(0)
-          .left(0)
-          .size_full(),
+          .left(Math.round(rect.x))
+          .top(Math.round(rect.y))
+          .w(Math.round(rect.w))
+          .h(Math.round(rect.h)),
       )
       .child(tvDeck)
       .when(Boolean(quotaConsole), (el) => el.child(quotaConsole))

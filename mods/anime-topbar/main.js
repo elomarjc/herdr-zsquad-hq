@@ -1,9 +1,9 @@
-// Minimal top bar for anime-hq layout (tabs live in the left sidebar workers-dock instead).
-// Keeps window drag, Files/Changes panel toggles, sidebar restore, and min/max/close buttons.
+// Single unified top bar for anime-hq layout (replaces both sheet-tabs and sheet-pane header).
+// Shows program icon + active account/tab + space + cwd, plus Files/Changes & window buttons.
 
-import { View, div, svg } from "gpui-kit";
+import { View, div, svg, image } from "gpui-kit";
 import { h_flex } from "gpui-base";
-import { spaces, run, shared, theme, layout, window, settings } from "herdr";
+import { spaces, panes, focused, run, shared, theme, layout, window, home } from "herdr";
 
 const stop = (_e, cx) => cx.stop_propagation();
 
@@ -15,6 +15,15 @@ function findNode(node, id) {
     if (hit) return hit;
   }
   return null;
+}
+
+function shortPath(p = "") {
+  if (!p) return "";
+  const h = home() || "";
+  if (h && p.toLowerCase().startsWith(h.toLowerCase())) {
+    return "~" + p.slice(h.length);
+  }
+  return p;
 }
 
 export default class AnimeTopbar extends View {
@@ -30,8 +39,19 @@ export default class AnimeTopbar extends View {
     const shownPanel = panel && !panel.hidden ? body?.active ?? null : null;
     const enabled = shared("workspace.panels") ?? ["files", "changes"];
     const windows = w?.platform === "windows";
+
     const activeSpace = spaces().find((s) => s.active) ?? null;
     const activeTab = activeSpace?.tabs?.find((tab) => tab.active) ?? null;
+    const foc = focused();
+    const allPanes = panes();
+    const activePane =
+      (foc?.pane ? allPanes.find((p) => p.pane === foc.pane) : null) ??
+      (activeTab ? allPanes.find((p) => p.tab === activeTab.id && p.program?.agent) : null) ??
+      (activeTab ? allPanes.find((p) => p.tab === activeTab.id) : null);
+
+    const program = activePane?.program ?? null;
+    const tabLabel = activeTab?.name || program?.name || "Terminal";
+    const cwd = shortPath(activePane?.cwd || foc?.cwd || activeSpace?.folder || "");
 
     const captionSize = windows ? 28 : 22;
     const winIcon = (name) => svg(`mods/tabs/win-${name}.svg`).size(windows ? 15 : 13);
@@ -64,13 +84,10 @@ export default class AnimeTopbar extends View {
       }
     };
 
-    const crumb = [activeSpace?.name, activeTab?.name].filter(Boolean).join(" / ");
-    const zoom = settings().zoom || 1;
-
     return h_flex()
       .id("anime-topbar")
       .size_full()
-      .px(10)
+      .px(12)
       .items_center()
       .justify_between()
       .gap(8)
@@ -86,14 +103,46 @@ export default class AnimeTopbar extends View {
         ),
       )
       .child(
-        div()
+        h_flex()
           .flex_1()
           .min_w(0)
-          .text_size(11.5 / (zoom > 1.2 ? 1.05 : 1))
-          .font_medium()
-          .text_color(t.dim)
-          .truncate()
-          .child(crumb),
+          .items_center()
+          .gap(7)
+          .when(Boolean(program?.icon), (el) =>
+            el.child(
+              div()
+                .flex_none()
+                .child(program.tint ? svg(program.icon).size(14).text_color(t.foreground) : image(program.icon).size(14)),
+            ),
+          )
+          .child(
+            div()
+              .text_size(12)
+              .font_semibold()
+              .text_color(t.foreground)
+              .flex_none()
+              .child(tabLabel),
+          )
+          .when(Boolean(activeSpace?.name), (el) =>
+            el.child(
+              div()
+                .text_size(11)
+                .text_color(t.dim)
+                .flex_none()
+                .child(`· ${activeSpace.name}`),
+            ),
+          )
+          .when(Boolean(cwd), (el) =>
+            el.child(
+              div()
+                .flex_1()
+                .min_w(0)
+                .text_size(11)
+                .text_color(t.dim)
+                .truncate()
+                .child(cwd),
+            ),
+          ),
       )
       .child(
         h_flex()

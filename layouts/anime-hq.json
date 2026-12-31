@@ -323,13 +323,6 @@
                   "content": {
                     "tab": "active",
                     "pane": {
-                      "header": {
-                        "content": {
-                          "mod": "sheet-pane"
-                        },
-                        "height": 32,
-                        "program_background": true
-                      },
                       "background": "background",
                       "border": {
                         "width": 1,
@@ -400,7 +393,7 @@
                     "px": 338
                   },
                   "min": 250,
-                  "max": 520
+                  "max": 640
                 }
               ],
               "background": "background",
