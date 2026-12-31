@@ -616,7 +616,10 @@ async function cmdStatus(args) {
       info.claude5h = osUsage.claude5h ?? info.claude5h;
       info.claudeWeeklyReset = formatResetIso(osUsage.claudeWeeklyReset) ?? info.claudeWeeklyReset;
       info.claude5hReset = formatResetIso(osUsage.claude5hReset) ?? info.claude5hReset;
+      info.quotaRefreshed = true;
       state.terminals[t.address] = info;
+    } else if (refresh && t.address !== SELF_ADDR && t.status === "idle" && !info.quotaHit) {
+      info.quotaRefreshed = true;
     }
     infos.push(info);
   }
@@ -628,6 +631,17 @@ async function cmdStatus(args) {
       .filter((x) => x.account && x.account.toLowerCase() === acc)
       .sort((a, b) => (b.updatedAt || "").localeCompare(a.updatedAt || ""))[0];
     if (match) {
+      const prevAcc = state.accounts[acc] || {};
+      const valuesChanged =
+        prevAcc.gemini5h !== match.gemini5h ||
+        prevAcc.geminiWeekly !== match.geminiWeekly ||
+        prevAcc.claudeWeekly !== match.claudeWeekly ||
+        prevAcc.gemini5hReset !== match.gemini5hReset ||
+        prevAcc.geminiWeeklyReset !== match.geminiWeeklyReset;
+      const quotaUpdatedAt =
+        match.quotaRefreshed || valuesChanged || !prevAcc.quotaUpdatedAt
+          ? new Date().toISOString()
+          : prevAcc.quotaUpdatedAt;
       state.accounts[acc] = {
         label: acc.split("@")[0],
         geminiWeekly: match.geminiWeekly,
@@ -638,6 +652,7 @@ async function cmdStatus(args) {
         claude5h: match.claude5h,
         claudeWeeklyReset: match.claudeWeeklyReset,
         claude5hReset: match.claude5hReset,
+        quotaUpdatedAt,
         updatedAt: match.updatedAt,
       };
     }

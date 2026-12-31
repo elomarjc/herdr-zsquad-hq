@@ -282,6 +282,12 @@ export default class AnimeHQ extends View {
     });
     // Also trigger first live sync shortly after mount (never inside init body directly)
     this.firstSyncDone = false;
+    this.poolAutoSyncInFlight = false;
+    cx.timer.every(30000, (cx2) => {
+      if (window()?.visible === false) return;
+      this.autoSyncPoolState(cx2);
+    });
+    cx.timer.after(1500, (cx2) => this.autoSyncPoolState(cx2));
     cx.timer.every(1200, (cx2) => {
       if (!window()?.visible) return;
       const now = Date.now();
@@ -324,13 +330,39 @@ export default class AnimeHQ extends View {
     return `${Math.floor(mins / 1440)}d ${Math.floor((mins % 1440) / 60)}h`;
   }
 
+  liveResetMins(str, stampIso, now = Date.now()) {
+    const base = this.parseResetMinutes(str);
+    if (!Number.isFinite(base)) return Infinity;
+    const stampMs = stampIso ? Date.parse(stampIso) : NaN;
+    if (!Number.isFinite(stampMs)) return base;
+    const elapsedMins = Math.max(0, Math.floor((now - stampMs) / 60000));
+    return Math.max(0, base - elapsedMins);
+  }
+
+  fmtLiveReset(str, stampIso, now = Date.now(), { compact = false } = {}) {
+    if (!str) return compact ? "ok" : "—";
+    const low = String(str).trim().toLowerCase();
+    if (low === "ok" || low === "full") return "ok";
+    const rem = this.liveResetMins(str, stampIso, now);
+    if (!Number.isFinite(rem)) return str;
+    if (rem <= 0) return "now";
+    if (compact) {
+      if (rem < 60) return `${rem}m`;
+      if (rem < 1440) return `${Math.floor(rem / 60)}h${rem % 60}m`;
+      return `${Math.floor(rem / 1440)}d`;
+    }
+    return this.fmtResetMinutes(rem);
+  }
+
   soonestInfoForAccount(email) {
     const d = email ? this.poolAccounts?.[email.toLowerCase()] : null;
     if (!d) return { mins: Infinity, resetStr: "", quotaStr: "" };
+    const stamp = d.quotaUpdatedAt || d.updatedAt;
+    const now = Date.now();
     const gOk = (d.geminiWeekly ?? 100) > 1 && (d.gemini5h ?? 100) > 1;
     const cOk = (d.claudeWeekly ?? 100) > 1 && (d.claude5h ?? 100) > 1;
-    const gMin = gOk ? Math.min(this.parseResetMinutes(d.gemini5hReset), this.parseResetMinutes(d.geminiWeeklyReset)) : Infinity;
-    const cMin = cOk ? Math.min(this.parseResetMinutes(d.claude5hReset), this.parseResetMinutes(d.claudeWeeklyReset)) : Infinity;
+    const gMin = gOk ? Math.min(this.liveResetMins(d.gemini5hReset, stamp, now), this.liveResetMins(d.geminiWeeklyReset, stamp, now)) : Infinity;
+    const cMin = cOk ? Math.min(this.liveResetMins(d.claude5hReset, stamp, now), this.liveResetMins(d.claudeWeeklyReset, stamp, now)) : Infinity;
     const mins = Math.min(gMin, cMin);
     const quotaStr = gOk
       ? `G ${d.gemini5h ?? "?"}% 5h`
@@ -410,6 +442,26 @@ export default class AnimeHQ extends View {
         toReset: best.resetStr,
         toQuota: best.quotaStr,
       },
+    });
+  }
+
+  autoSyncPoolState(cx) {
+    if (checking() || this.poolRefreshing || this.poolAutoSyncInFlight) return;
+    this.poolAutoSyncInFlight = true;
+    cx.spawn(async (cx2) => {
+      try {
+        await exec("node", [AGY_POOL_SCRIPT, "status"], { timeout: 15000 });
+        const raw = await readTextFile(AGY_POOL_STATE_PATH);
+        if (raw) {
+          const parsed = JSON.parse(raw.replace(/^\uFEFF/, ""));
+          if (parsed && parsed.accounts) {
+            this.poolAccounts = parsed.accounts;
+            this.poolTerminals = parsed.terminals ?? null;
+            cx2.notify();
+          }
+        }
+      } catch {}
+      this.poolAutoSyncInFlight = false;
     });
   }
 
@@ -2127,9 +2179,13 @@ export default class AnimeHQ extends View {
       const gPct = gVal === null || gVal === undefined ? "—" : `${Math.round(gVal)}`;
       const cPct = cVal === null || cVal === undefined ? "—" : `${Math.round(cVal)}`;
 
-      const r5 = (data?.gemini5hReset ?? "ok").replace(/\s+/g, "");
-      const rW = (data?.geminiWeeklyReset ?? "—").split(" ")[0];
-      const cW = (data?.claudeWeeklyReset ?? "—").split(" ")[0];
+      const stamp = data?.quotaUpdatedAt || data?.updatedAt;
+      const r5 = this.fmtLiveReset(data?.gemini5hReset, stamp, now, { compact: true });
+      const rW = this.fmtLiveReset(data?.geminiWeeklyReset, stamp, now, { compact: true });
+      const cW = this.fmtLiveReset(data?.claudeWeeklyReset, stamp, now, { compact: true });
+      const r5Full = this.fmtLiveReset(data?.gemini5hReset, stamp, now);
+      const rWFull = this.fmtLiveReset(data?.geminiWeeklyReset, stamp, now);
+      const cWFull = this.fmtLiveReset(data?.claudeWeeklyReset, stamp, now);
       const bx = Math.round(imgX + bay.x * imgW);
       const by = Math.round(imgY + bayY * imgH);
       const bw = Math.round(bay.w * imgW);
@@ -2137,7 +2193,7 @@ export default class AnimeHQ extends View {
       const tankH = Math.max(10, Math.round(bh * 0.62));
       const tankW = Math.max(6, Math.round(bw * 0.30));
 
-      const tip = `${bay.id} — Gemini: ${gPct}% (5h: ${data?.gemini5hReset ?? "?"} · wk: ${data?.geminiWeeklyReset ?? "?"}) | Claude: ${cPct}% (wk: ${data?.claudeWeeklyReset ?? "?"}) — click to refresh`;
+      const tip = `${bay.id} — Gemini: ${gPct}% (5h: ${r5Full} · wk: ${rWFull}) | Claude: ${cPct}% (wk: ${cWFull}) — click to refresh all idle tabs`;
 
       return div()
         .id(`hq-bay-${idx}`)
