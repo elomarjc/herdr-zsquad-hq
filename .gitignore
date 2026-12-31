@@ -1,0 +1,24 @@
+# Local user config & runtime state
+zsquad-config.json
+agy-pool-state.json
+agy-pool-last-handoff.txt
+*.bak
+*.error
+.env
+.env.*
+
+# Large downloadable voice/AI models (listed in manifest.json)
+mods/anime-hq/rvc_models/*.pth
+mods/anime-hq/rvc_models/*.index
+mods/anime-hq/rvc_models/*.onnx
+mods/anime-hq/clone_refs/*
+!mods/anime-hq/rvc_models/.gitkeep
+!mods/anime-hq/clone_refs/.gitkeep
+
+# Python / Node / OS artifacts
+__pycache__/
+*.pyc
+node_modules/
+.DS_Store
+Thumbs.db
+*.tmp

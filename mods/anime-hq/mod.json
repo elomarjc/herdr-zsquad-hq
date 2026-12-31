@@ -1,0 +1,17 @@
+{
+  "place": "none",
+  "palette": [
+    {
+      "title": "Anime HQ: Open Leadership Stage",
+      "command": "layout.switch",
+      "args": { "name": "anime-hq" },
+      "words": "anime jacob goku gohan vegeta sheikh piccolo itachi lelouch madara agents gui hq"
+    },
+    {
+      "title": "Anime HQ: Toggle Stage Panel",
+      "command": "layout.toggle",
+      "args": { "id": "anime-hq" },
+      "words": "anime jacob squad agents panel hide show"
+    }
+  ]
+}

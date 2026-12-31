@@ -1,0 +1,51 @@
+{
+  "name": "herdr-zsquad-starter",
+  "version": "1.0.0",
+  "description": "Shareable Herdr + Z-Squad HQ + Command Center + Multi-Account agy-pool starter kit (no large models, personal repos, or credentials included).",
+  "included_custom_assets": [
+    "mods/anime-hq/sprites/ (warroom-scene-0/1/2/3.png Ideogram 4.6 holders, character sprites, talk patches, tent glows, PPT assets)",
+    "mods/anime-side/space-icons/command-center-banner.png and command-center.png",
+    "layouts/anime-hq.json",
+    "scripts/agy-pool.mjs, scripts/squad-delegate.mjs, scripts/switch-agy.mjs"
+  ],
+  "excluded_downloadables": {
+    "voice_python_packages": {
+      "required_for": "Real-time voice replies & mic STT inside anime-hq",
+      "pip_install": [
+        "edge-tts",
+        "faster-whisper",
+        "numpy",
+        "soundfile",
+        "scipy"
+      ],
+      "system_tools": [
+        "ffmpeg (must include ffplay on PATH)"
+      ]
+    },
+    "optional_ollama_llm": {
+      "required_for": "Local character voice summarization & Q&A",
+      "install_url": "https://ollama.com/download",
+      "suggested_models": [
+        "gemma4:12b",
+        "qwen3:8b"
+      ]
+    },
+    "optional_rvc_voice_models": {
+      "required_for": "Custom character RVC voice conversion (not bundled due to ~1.25 GB size)",
+      "target_dir": "%USERPROFILE%\\.config\\herdr-app\\mods\\anime-hq\\rvc_models\\",
+      "note": "Drop your own .pth + .index voice model files into rvc_models/ or use zero-VRAM edge-tts directly."
+    },
+    "optional_comfyui_image_edit": {
+      "required_for": "Local image-edit tweaks (e.g. customizing warroom-scene.png)",
+      "install_url": "https://github.com/comfyanonymous/ComfyUI",
+      "models": [
+        "ideogram_4.6_int8_convrot.safetensors -> models/diffusion_models/",
+        "qwen3vl_8b_int8_convrot.safetensors -> models/text_encoders/",
+        "flux2-vae.safetensors -> models/vae/"
+      ],
+      "custom_nodes": [
+        "ComfyUI-KJNodes (set bf16_rope: False on Ideogram4OptimizationsKJ)"
+      ]
+    }
+  }
+}

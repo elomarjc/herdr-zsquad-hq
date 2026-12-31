@@ -1,0 +1,30 @@
+{
+  "commanderName": "Commander",
+  "reposRoot": "C:\\Users\\YOUR_USER\\Github",
+  "commandCenterName": "Command Center",
+  "accounts": [
+    { "email": "account1@gmail.com", "label": "acc1" },
+    { "email": "account2@gmail.com", "label": "acc2" },
+    { "email": "account3@gmail.com", "label": "acc3" }
+  ],
+  "models": {
+    "default": "gemini-helium-high",
+    "defaultLabel": "Gemini Helium (High)",
+    "stepUp": "gemini-4-neon-medium",
+    "stepUpHigh": "gemini-4-neon-high",
+    "claudeFallback": "claude-sonnet-5-5-medium",
+    "claudeFallbackLabel": "Claude Sonnet 5.5 (Medium)"
+  },
+  "prioritizeSoonestReset": true,
+  "voice": {
+    "enabled": true,
+    "ttsEngine": "edge-tts",
+    "sttEngine": "faster-whisper",
+    "ollamaUrl": "http://127.0.0.1:11434"
+  },
+  "comfyui": {
+    "enabled": false,
+    "url": "http://127.0.0.1:8188",
+    "imageEditModel": "ideogram_4.6_int8_convrot.safetensors"
+  }
+}

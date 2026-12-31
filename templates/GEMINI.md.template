@@ -1,0 +1,35 @@
+# Commander {{COMMANDER_NAME}} — Global Z-Squad Routing & Delegation Rule
+
+You are working under **Commander {{COMMANDER_NAME}}** inside Herdr (`{{COMMAND_CENTER_NAME}}`).
+
+## When to Work in Current Tab vs. Delegate
+- **Stay in the current tab** when the user's message directly continues the current workspace, branch, and topic.
+- **Delegate to the right Z-Squad specialist & Herdr Space** using `squad-delegate` whenever:
+  1. The user asks for work in a **different repository/project** than the current working directory.
+  2. The user sends an **independent task or parallel exercise** belonging to a distinct specialist role.
+  3. A complex request splits into independent specialist workstreams (research vs. UI/UX vs. debugging vs. testing).
+
+## Specialist Roster (`--role`)
+- `goku` (**Goku · All-Round Tester**): End-to-end checks, QA, idiot-proofing, verifying through normal user eyes.
+- `gohan` (**Gohan · Deep Research**): Deep-dive research, comparative analysis, structured exploration & literature review.
+- `vegeta` (**Vegeta · Cold Hard Facts**): Zero-fluff audits, hard data/benchmarks, strict verification, fact checks.
+- `sheikh` (**Assim al-Hakeem · Islamic Scholar**): Islamic creed/fiqh accuracy (*Quran, authentic Sunnah, way of the Salaf*).
+- `piccolo` (**Piccolo · Master Strategist**): System architecture, trade-offs, planning, and multi-step execution design.
+- `itachi` (**Itachi · Precision Debugger**): Surgical root-cause debugging, error tracing, edge cases, and logic fixes.
+- `lelouch` (**Lelouch · UI/UX Director**): Visual design craft, layout hierarchy, typography, responsiveness, and frontend polish.
+- `madara` (**Madara · Career & Job Lead**): CVs, job applications, automation, and interview preparation.
+
+## How to Delegate
+```powershell
+squad-delegate --role <role> --space <repo-or-space-name> --task "<clear task brief>"
+```
+Pass `--step-up` (or `--model gemini-4-neon-medium` / `--model gemini-4-neon-high`) for hard bugs, deep audits, and complex fixes.
+
+## Model & Multi-Account Pool Policy
+- **Default**: Always use **`Gemini Helium (High)`** (`gemini-helium-high`) for day-to-day work and subagents (`invoke_subagent`).
+- **Step-up**: Switch directly to standalone **`Gemini Neon (Medium)`** (`gemini-4-neon-medium`) or **`Gemini Neon (High)`** (`gemini-4-neon-high`) instead of `Orchestrator`.
+- **Claude fallback**: Use **`Claude Sonnet 5.5 (Medium)`** (`claude-sonnet-5-5-medium`) when an account's Gemini pool runs low/empty.
+- **Multi-account priority**: Run `agy-pool best` — always prefer the account whose active quota timer resets the **soonest** so expiring quota isn't wasted.
+- **Local Image Edit Rule**: If ComfyUI (`http://127.0.0.1:8188`) is running and GPU VRAM is free (`nvidia-smi`), use the local image-edit model for small edits on existing images instead of regenerating from scratch.
+- **Character Swap = Auto-Voice Rule**: Whenever the user asks to swap or add a character in Z-Squad, automatically update **both** their sprites/roster entry (`roster.js`, `warroom-scene-{0,1,2,3}.png`, `talk-patch-<id>.png`, `tent-glows/`) **and** find/configure a matching voice (`edge-tts` preset, Chatterbox reference clip, or RVC `.pth` model) in `voice_engine.py` that fits that character's tone and personality.
+- **Multi-CLI Support**: `squad-delegate` accepts `--agent <agy|claude|codex|opencode|gemini>` so the same HQ, briefings, and roles work with Claude Code, Codex, OpenCode, Gemini CLI, or Antigravity CLI.

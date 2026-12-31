@@ -1,0 +1,20 @@
+{
+  "programs": {
+    "antigravity": {
+      "run": [
+        "agy",
+        "--dangerously-skip-permissions"
+      ]
+    },
+    "switch-agy": {
+      "name": "Switch AGY Account",
+      "icon": "icons/antigravity.svg",
+      "tint": false,
+      "tile": "#1c1d21",
+      "color": "#ffffff",
+      "run": [
+        "switch-agy"
+      ]
+    }
+  }
+}
