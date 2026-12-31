@@ -8,6 +8,7 @@
     "mods/account-switch/ (native dialog to switch/auto-switch to the soonest-resetting account tab)",
     "mods/workers-dock/ (vertical sidebar tabs with + button, rail mode & smart auto-focus)",
     "mods/anime-topbar/ (minimal 34px top bar keeping drag, panels & window buttons)",
+    "mods/switch-toast/ (native-style toast anchored to the terminal top-right corner, off Z-Squad)",
     "layouts/anime-hq.json",
     "scripts/agy-pool.mjs, scripts/squad-delegate.mjs, scripts/switch-agy.mjs"
   ],

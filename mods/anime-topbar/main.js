@@ -1,11 +1,13 @@
 // Single unified top bar for anime-hq layout (replaces both sheet-tabs and sheet-pane header).
-// Shows program icon + active account/tab + space + cwd, plus Files/Changes & window buttons.
+// Also pops the small `switch-toast` right in the top-right corner of the TERMINAL (never over Z-Squad).
 
 import { View, div, svg, image } from "gpui-kit";
 import { h_flex } from "gpui-base";
-import { spaces, panes, focused, run, shared, setShared, theme, layout, window, home } from "herdr";
+import { spaces, panes, focused, run, shared, setShared, openOverlay, theme, layout, window, home, checking } from "herdr";
 
 const stop = (_e, cx) => cx.stop_propagation();
+const TOAST_W = 284;
+const TOAST_H = 62;
 
 function findNode(node, id) {
   if (!node) return null;
@@ -27,7 +29,51 @@ function shortPath(p = "") {
 }
 
 export default class AnimeTopbar extends View {
-  init() {}
+  init() {
+    this.workWidth = 0;
+    this.lastHintKey = "";
+  }
+
+  maybeShowTerminalToast(root, sidebar, hint, foc) {
+    if (checking()) return;
+    if (!hint || !hint.name || (hint.until && Date.now() >= hint.until) || hint.addr === foc?.terminal) {
+      return;
+    }
+    const key = `${hint.addr}:${hint.until ?? ""}`;
+    if (key === this.lastHintKey) return;
+    this.lastHintKey = key;
+
+    const sidebarW = sidebar?.hidden ? 0 : (sidebar?.size?.px ?? 268);
+    const panel = findNode(root, "panel");
+    const panelW = panel && !panel.hidden ? (panel?.size?.px ?? 368) : 0;
+    const hq = findNode(root, "anime-hq");
+    const hqW = hq && !hq.hidden ? (hq?.size?.px ?? 338) : 0;
+    const termW = Math.max(TOAST_W + 24, (this.workWidth || 960) - panelW - hqW);
+    const x = Math.max(sidebarW + 12, Math.round(sidebarW + termW - TOAST_W - 18));
+    const y = 44;
+
+    openOverlay({
+      mod: "switch-toast",
+      kind: "window",
+      key: "agy-switch-toast",
+      frame: "none",
+      width: TOAST_W,
+      height: TOAST_H,
+      at: { x, y },
+      props: {
+        tab: hint.tab,
+        pane: hint.pane,
+        addr: hint.addr,
+        name: hint.name,
+        resetStr: hint.resetStr,
+        quotaStr: hint.quotaStr,
+        title: `Switch to ${hint.name}?`,
+        body: `Resets in ${hint.resetStr}${hint.quotaStr ? ` (${hint.quotaStr})` : ""} · Click to switch`,
+        timeout: 12000,
+      },
+    });
+    setShared("agy.switchHint", null);
+  }
 
   render() {
     const t = theme();
@@ -49,59 +95,11 @@ export default class AnimeTopbar extends View {
       (activeTab ? allPanes.find((p) => p.tab === activeTab.id && p.program?.agent) : null) ??
       (activeTab ? allPanes.find((p) => p.tab === activeTab.id) : null);
 
+    this.maybeShowTerminalToast(root, sidebar, shared("agy.switchHint"), foc);
+
     const program = activePane?.program ?? null;
     const tabLabel = activeTab?.name || program?.name || "Terminal";
     const cwd = shortPath(activePane?.cwd || foc?.cwd || activeSpace?.folder || "");
-
-    const rawHint = shared("agy.switchHint");
-    const hint =
-      rawHint && rawHint.name && (!rawHint.until || Date.now() < rawHint.until) && rawHint.addr !== foc?.terminal
-        ? rawHint
-        : null;
-    const switchPill = hint
-      ? h_flex()
-          .id("tb-switch-hint")
-          .h(22)
-          .px(8)
-          .gap(6)
-          .flex_none()
-          .items_center()
-          .rounded(6)
-          .border_1()
-          .border_color("#10b98166")
-          .bg("#064e3b88")
-          .text_size(10.5)
-          .font_medium()
-          .text_color("#a7f3d0")
-          .cursor_pointer()
-          .hover((s) => s.bg("#065f46bb"))
-          .tooltip(`${hint.name} resets sooner (${hint.resetStr}${hint.quotaStr ? ` · ${hint.quotaStr}` : ""}) — click to switch`)
-          .on_mouse_down("left", stop)
-          .on_click(() => {
-            setShared("agy.switchHint", null);
-            if (hint.tab) run("tab.select", { id: hint.tab });
-            if (hint.pane) run("pane.focus", { pane: hint.pane });
-            else if (hint.addr) run("pane.focus", { terminal: hint.addr });
-            if (hint.addr) run("agent.focus", { terminal: hint.addr });
-          })
-          .child(div().size(5.5).rounded(99).bg("#34d399").flex_none())
-          .child(div().child(`Switch to ${hint.name} · ${hint.resetStr}`))
-          .child(
-            div()
-              .id("tb-switch-dismiss")
-              .pl(2)
-              .text_color("#6ee7b7")
-              .hover((s) => s.text_color("#ffffff"))
-              .tooltip("Dismiss")
-              .on_mouse_down("left", stop)
-              .on_click((_e, cx) => {
-                cx.stop_propagation();
-                setShared("agy.switchHint", null);
-                setShared("agy.switchSnoozeUntil", Date.now() + 15 * 60 * 1000);
-              })
-              .child("×"),
-          )
-      : null;
 
     const captionSize = windows ? 28 : 22;
     const winIcon = (name) => svg(`mods/tabs/win-${name}.svg`).size(windows ? 15 : 13);
@@ -142,6 +140,9 @@ export default class AnimeTopbar extends View {
       .justify_between()
       .gap(8)
       .bg(t.chrome ?? t.background)
+      .on_size_change((sz) => {
+        if (Math.abs(sz.width - this.workWidth) > 2) this.workWidth = sz.width;
+      })
       .when(Boolean(sidebar?.hidden), (el) =>
         el.child(
           iconBtn(
@@ -199,7 +200,6 @@ export default class AnimeTopbar extends View {
           .items_center()
           .gap(4)
           .flex_none()
-          .when(Boolean(switchPill), (el) => el.child(switchPill))
           .when(enabled.includes("files"), (el) =>
             el.child(
               iconBtn(

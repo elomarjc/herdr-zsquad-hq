@@ -115,6 +115,7 @@ Copy-Item (Join-Path $KitRoot "mods\anime-side") -Destination (Join-Path $HerdrD
 Copy-Item (Join-Path $KitRoot "mods\account-switch") -Destination (Join-Path $HerdrDir "mods\") -Recurse -Force
 Copy-Item (Join-Path $KitRoot "mods\workers-dock") -Destination (Join-Path $HerdrDir "mods\") -Recurse -Force
 Copy-Item (Join-Path $KitRoot "mods\anime-topbar") -Destination (Join-Path $HerdrDir "mods\") -Recurse -Force
+Copy-Item (Join-Path $KitRoot "mods\switch-toast") -Destination (Join-Path $HerdrDir "mods\") -Recurse -Force
 Copy-Item (Join-Path $KitRoot "layouts\anime-hq.json") -Destination (Join-Path $HerdrDir "layouts\anime-hq.json") -Force
 
 # Copy & personalize scripts
@@ -219,6 +220,7 @@ if (Test-Path $herdrExe) {
   & $herdrExe check (Join-Path $HerdrDir "mods\account-switch")
   & $herdrExe check (Join-Path $HerdrDir "mods\workers-dock")
   & $herdrExe check (Join-Path $HerdrDir "mods\anime-topbar")
+  & $herdrExe check (Join-Path $HerdrDir "mods\switch-toast")
 }
 
 # 11. Next steps & multi-account warm-tab guide
