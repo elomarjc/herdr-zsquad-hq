@@ -251,10 +251,10 @@
                 "mod": "workers-dock"
               },
               "size": {
-                "px": 340
+                "px": 580
               },
-              "min": 30,
-              "max": 600
+              "min": 32,
+              "max": 800
             }
           ],
           "divider": {
