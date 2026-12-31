@@ -34,45 +34,8 @@ export default class AnimeTopbar extends View {
     this.lastHintKey = "";
   }
 
-  maybeShowTerminalToast(root, sidebar, hint, foc) {
-    if (checking()) return;
-    if (!hint || !hint.name || (hint.until && Date.now() >= hint.until) || hint.addr === foc?.terminal) {
-      return;
-    }
-    const key = `${hint.addr}:${hint.until ?? ""}`;
-    if (key === this.lastHintKey) return;
-    this.lastHintKey = key;
-
-    const sidebarW = sidebar?.hidden ? 0 : (sidebar?.size?.px ?? 268);
-    const panel = findNode(root, "panel");
-    const panelW = panel && !panel.hidden ? (panel?.size?.px ?? 368) : 0;
-    const hq = findNode(root, "anime-hq");
-    const hqW = hq && !hq.hidden ? (hq?.size?.px ?? 338) : 0;
-    const termW = Math.max(TOAST_W + 24, (this.workWidth || 960) - panelW - hqW);
-    const x = Math.max(sidebarW + 12, Math.round(sidebarW + termW - TOAST_W - 18));
-    const y = 44;
-
-    openOverlay({
-      mod: "switch-toast",
-      kind: "window",
-      key: "agy-switch-toast",
-      frame: "none",
-      width: TOAST_W,
-      height: TOAST_H,
-      at: { x, y },
-      props: {
-        tab: hint.tab,
-        pane: hint.pane,
-        addr: hint.addr,
-        name: hint.name,
-        resetStr: hint.resetStr,
-        quotaStr: hint.quotaStr,
-        title: `Switch to ${hint.name}?`,
-        body: `Resets in ${hint.resetStr}${hint.quotaStr ? ` (${hint.quotaStr})` : ""} · Click to switch`,
-        timeout: 12000,
-      },
-    });
-    setShared("agy.switchHint", null);
+  maybeShowTerminalToast() {
+    // Switch hint now lives persistently inside workers-dock above TABS.
   }
 
   render() {

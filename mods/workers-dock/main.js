@@ -1,6 +1,6 @@
 // Left-sidebar vertical tabs — exact visual match to sheet-tabs, with + new tab button,
-// direct click-to-switch (no reply preview / no peek popup), and smart auto-focus when a
-// background tab finishes replying.
+// direct click-to-switch, smart auto-focus on reply finish, and a persistent (non-expiring)
+// "Use <best account>" banner right above TABS whenever you're on a slower-resetting tab.
 
 import { View, div, svg, image } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
@@ -20,7 +20,7 @@ import {
 } from "herdr";
 
 const POOL_STATE_PATH = "{{USER_HOME_ESC}}\\.config\\herdr-app\\agy-pool-state.json";
-const DOCK_OPEN_PX = 196;
+const DOCK_OPEN_PX = 228;
 const DOCK_MINI_PX = 30;
 const ROW_H = 34;
 
@@ -35,10 +35,46 @@ function shortModel(modelStr = "") {
   return s.length > 14 ? s.slice(0, 13) + "…" : s;
 }
 
+function shortAcc(email = "") {
+  return String(email || "").split("@")[0];
+}
+
+function parseResetMinutes(str) {
+  if (!str) return Infinity;
+  const s = String(str).trim().toLowerCase();
+  if (s === "ok" || s === "full") return Infinity;
+  if (s === "now") return 0;
+  let mins = 0;
+  const d = s.match(/(\d+)\s*d/);
+  const h = s.match(/(\d+)\s*h/);
+  const m = s.match(/(\d+)\s*m/);
+  if (d) mins += parseInt(d[1], 10) * 1440;
+  if (h) mins += parseInt(h[1], 10) * 60;
+  if (m) mins += parseInt(m[1], 10);
+  return mins > 0 ? mins : Infinity;
+}
+
+function liveResetMins(str, stampIso, now) {
+  const base = parseResetMinutes(str);
+  if (!Number.isFinite(base)) return Infinity;
+  const stampMs = stampIso ? Date.parse(stampIso) : NaN;
+  if (!Number.isFinite(stampMs)) return base;
+  return Math.max(0, base - Math.max(0, Math.floor((now - stampMs) / 60000)));
+}
+
+function fmtMins(mins) {
+  if (!Number.isFinite(mins)) return "";
+  if (mins <= 0) return "now";
+  if (mins < 60) return `${mins}m`;
+  if (mins < 1440) return `${Math.floor(mins / 60)}h ${mins % 60}m`;
+  return `${Math.floor(mins / 1440)}d`;
+}
+
 const stop = (_e, cx) => cx.stop_propagation();
 
 export default class WorkersDock extends View {
   init(_props, cx) {
+    this.poolAccounts = null;
     this.poolTerminals = null;
     this.prevStatus = new Map();
     this.width = 268;
@@ -46,7 +82,7 @@ export default class WorkersDock extends View {
     this.autoFocus = shared("workersDock.autoFocus") !== false;
 
     if (checking()) return;
-    cx.timer.every(1500, (cx2) => {
+    cx.timer.every(2000, (cx2) => {
       if (window()?.visible === false) return;
       this.pollPoolMeta(cx2);
     });
@@ -62,6 +98,7 @@ export default class WorkersDock extends View {
       if (raw) {
         const parsed = JSON.parse(raw.replace(/^\uFEFF/, ""));
         if (parsed?.terminals) this.poolTerminals = parsed.terminals;
+        if (parsed?.accounts) this.poolAccounts = parsed.accounts;
       }
     } catch {
       // ignore
@@ -128,6 +165,46 @@ export default class WorkersDock extends View {
     }
   }
 
+  accountResetMins(email, now) {
+    const d = email ? this.poolAccounts?.[email.toLowerCase()] : null;
+    if (!d) return { mins: Infinity, ok: false };
+    const stamp = d.quotaUpdatedAt || d.updatedAt;
+    const gOk = (d.geminiWeekly ?? 100) > 1 && (d.gemini5h ?? 100) > 1;
+    const cOk = (d.claudeWeekly ?? 100) > 1 && (d.claude5h ?? 100) > 1;
+    const gMin = gOk ? Math.min(liveResetMins(d.gemini5hReset, stamp, now), liveResetMins(d.geminiWeeklyReset, stamp, now)) : Infinity;
+    const cMin = cOk ? Math.min(liveResetMins(d.claude5hReset, stamp, now), liveResetMins(d.claudeWeeklyReset, stamp, now)) : Infinity;
+    return { mins: Math.min(gMin, cMin), ok: gOk || cOk };
+  }
+
+  getBestSwitchHint(tabs, leadForTab) {
+    if (!this.poolAccounts || !this.poolTerminals) return null;
+    const now = Date.now();
+    const snoozeUntil = Number(shared("agy.switchSnoozeUntil") ?? 0);
+    if (now < snoozeUntil) return null;
+
+    const foc = focused();
+    const curAddr = foc?.terminal ?? null;
+    const curMeta = curAddr ? this.poolTerminals[curAddr] : null;
+    if (!curMeta?.account) return null;
+    const curInfo = this.accountResetMins(curMeta.account, now);
+
+    let best = null;
+    for (const tab of tabs) {
+      const lead = leadForTab(tab.id);
+      if (!lead?.terminal || lead.terminal === curAddr) continue;
+      const meta = this.poolTerminals[lead.terminal];
+      if (!meta?.account || meta.account.toLowerCase() === curMeta.account.toLowerCase()) continue;
+      const info = this.accountResetMins(meta.account, now);
+      if (!info.ok || !Number.isFinite(info.mins)) continue;
+      if (!best || info.mins < best.mins) {
+        best = { tab, lead, name: shortAcc(meta.account), mins: info.mins, resetStr: fmtMins(info.mins) };
+      }
+    }
+
+    if (!best) return null;
+    return best.mins + 15 < curInfo.mins ? best : null;
+  }
+
   render() {
     this.checkAutoFocusOnFinish();
 
@@ -143,6 +220,8 @@ export default class WorkersDock extends View {
       const tabPanes = allPanes.filter((p) => p.tab === tabId && p.terminal);
       return tabPanes.find((p) => p.program?.agent) ?? tabPanes.find((p) => p.focused) ?? tabPanes[0] ?? null;
     };
+
+    const hint = this.getBestSwitchHint(tabs, leadForTab);
 
     const headerBtn = (id, label, active, onClick, tip) =>
       div()
@@ -235,6 +314,11 @@ export default class WorkersDock extends View {
         const raw = parts.length >= 2 ? parts[0][0] + parts[1][0] : name.replace(/[^a-zA-Z0-9]/g, "");
         return { text: (raw.slice(0, 2) || "T").toUpperCase(), ...pal };
       };
+        if (lower.endsWith("jc")) return { text: "JC", fg: "#7dd3fc", bg: "#0c4a6e66" };
+        if (lower.endsWith("j")) return { text: "J", fg: "#6ee7b7", bg: "#064e3b66" };
+        const clean = name.replace(/[^a-zA-Z0-9]/g, "").toUpperCase();
+        return { text: clean.slice(0, 2) || "T", fg: t.foreground, bg: t.raised };
+      };
 
       const railItems = tabs.map((tab, idx) => {
         const lead = leadForTab(tab.id);
@@ -245,6 +329,7 @@ export default class WorkersDock extends View {
         const model = shortModel(meta?.model);
         const label = tab.name || program?.name || "Terminal";
         const active = Boolean(tab.active);
+        const isBest = Boolean(hint && hint.tab.id === tab.id);
         const badge = badgeFor(label, idx);
         const dotColor =
           status === "working"
@@ -265,11 +350,17 @@ export default class WorkersDock extends View {
           .justify_center()
           .rounded(7)
           .border_1()
-          .border_color(active ? badge.fg : "#00000000")
+          .border_color(active ? badge.fg : isBest ? "#10b98188" : "#00000000")
           .bg(active ? badge.bg : t.raised)
           .cursor_pointer()
           .hover((s) => s.bg(badge.bg))
-          .tooltip(model ? `${label} · ${model}` : label)
+          .tooltip(
+            isBest
+              ? `${label} · resets soonest (${hint.resetStr})`
+              : model
+                ? `${label} · ${model}`
+                : label,
+          )
           .on_click(() => this.switchToTab(tab, lead))
           .on_mouse_down("right", (_e, cx) => {
             cx.stop_propagation();
@@ -353,6 +444,79 @@ export default class WorkersDock extends View {
         })
         .child(header);
     }
+
+    // Persistent compact switch banner directly above TABS — stays until you Switch or dismiss (×)!
+    const switchBanner = hint
+      ? h_flex()
+          .id("wd-switch-banner")
+          .mx(8)
+          .mb(4)
+          .px(9)
+          .h(28)
+          .flex_none()
+          .items_center()
+          .justify_between()
+          .gap(6)
+          .rounded(7)
+          .border_1()
+          .border_color("#10b98166")
+          .bg("#064e3b66")
+          .child(
+            h_flex()
+              .flex_1()
+              .min_w(0)
+              .items_center()
+              .gap(6)
+              .child(div().size(6).rounded(99).bg("#34d399").flex_none())
+              .child(
+                div()
+                  .text_size(10.5)
+                  .font_medium()
+                  .text_color("#d1fae5")
+                  .truncate()
+                  .child(`Use ${hint.name} · ${hint.resetStr}`),
+              ),
+          )
+          .child(
+            h_flex()
+              .items_center()
+              .gap(4)
+              .flex_none()
+              .child(
+                div()
+                  .id("wd-switch-go")
+                  .px(6)
+                  .py(2)
+                  .rounded(4)
+                  .bg("#10b981")
+                  .text_size(9.5)
+                  .font_semibold()
+                  .text_color("#04160e")
+                  .cursor_pointer()
+                  .hover((s) => s.opacity(0.9))
+                  .on_mouse_down("left", stop)
+                  .on_click(() => this.switchToTab(hint.tab, hint.lead))
+                  .child("Switch"),
+              )
+              .child(
+                div()
+                  .id("wd-switch-dismiss")
+                  .px(3)
+                  .text_size(11)
+                  .text_color("#6ee7b7")
+                  .cursor_pointer()
+                  .hover((s) => s.text_color("#ffffff"))
+                  .tooltip("Snooze for 15 minutes")
+                  .on_mouse_down("left", stop)
+                  .on_click((_e, cx) => {
+                    cx.stop_propagation();
+                    setShared("agy.switchSnoozeUntil", Date.now() + 15 * 60 * 1000);
+                    cx.notify();
+                  })
+                  .child("×"),
+              ),
+          )
+      : null;
 
     const rows = tabs.map((tab) => {
       const lead = leadForTab(tab.id);
@@ -466,6 +630,7 @@ export default class WorkersDock extends View {
           cx.notify();
         }
       })
+      .when(Boolean(switchBanner), (el) => el.child(switchBanner))
       .child(header)
       .child(
         v_flex()

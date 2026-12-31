@@ -402,18 +402,8 @@ export default class AnimeHQ extends View {
     const noticeablySooner = best.mins + 15 < fromSoon.mins;
     if (!noticeablySooner) return;
 
-    // Show a subtle clickable pill in anime-topbar (above the terminal, never over Z-Squad!)
-    setShared("agy.switchSnoozeUntil", Date.now() + 15 * 60 * 1000);
-    const shortName = best.account.split("@")[0];
-    setShared("agy.switchHint", {
-      tab: best.tab || null,
-      pane: best.pane || null,
-      addr: best.addr,
-      name: shortName,
-      resetStr: best.resetStr,
-      quotaStr: best.quotaStr,
-      until: Date.now() + 2 * 60 * 1000,
-    });
+    // Persistent switch hint now lives natively inside workers-dock above TABS (zero pop-ups / zero overlap).
+    return;
   }
 
   autoSyncPoolState(cx) {
