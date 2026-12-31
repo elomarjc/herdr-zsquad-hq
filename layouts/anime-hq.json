@@ -293,10 +293,10 @@
           "id": "tabs",
           "type": "block",
           "content": {
-            "mod": "sheet-tabs"
+            "mod": "anime-topbar"
           },
           "size": {
-            "px": 46
+            "px": 34
           },
           "window_drag": true
         },

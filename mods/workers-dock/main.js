@@ -41,6 +41,7 @@ export default class WorkersDock extends View {
   init(_props, cx) {
     this.poolTerminals = null;
     this.prevStatus = new Map();
+    this.width = 268;
     this.collapsed = shared("workersDock.collapsed") === true;
     this.autoFocus = shared("workersDock.autoFocus") !== false;
 
@@ -219,12 +220,135 @@ export default class WorkersDock extends View {
           ),
       );
 
+    const rail = this.width < 90;
+
+    if (rail) {
+      const railItems = tabs.map((tab) => {
+        const lead = leadForTab(tab.id);
+        const ag = lead?.terminal ? agentByTerm.get(lead.terminal) : null;
+        const status = ag?.status ?? tab.status ?? "idle";
+        const program = lead?.program ?? null;
+        const meta = lead?.terminal ? this.poolTerminals?.[lead.terminal] : null;
+        const model = shortModel(meta?.model);
+        const label = tab.name || program?.name || "Terminal";
+        const active = Boolean(tab.active);
+        const ink = active ? t.foreground : t.muted;
+        const dotColor =
+          status === "working"
+            ? (t.working ?? "#f59e0b")
+            : status === "blocked"
+              ? (t.blocked ?? "#ef4444")
+              : status === "done"
+                ? (t.done ?? "#10b981")
+                : null;
+
+        return div()
+          .id(`wd-rail-tab-${tab.id}`)
+          .relative()
+          .size(32)
+          .flex_none()
+          .flex()
+          .items_center()
+          .justify_center()
+          .rounded(7)
+          .bg(active ? (t.selected ?? t.raised) : "#00000000")
+          .cursor_pointer()
+          .hover((s) => s.bg(active ? (t.selected ?? t.raised) : t.hover))
+          .tooltip(model ? `${label} · ${model}` : label)
+          .on_click(() => this.switchToTab(tab, lead))
+          .on_mouse_down("right", (_e, cx) => {
+            cx.stop_propagation();
+            if (activeSpace) {
+              openOverlay({
+                mod: "menu",
+                kind: "popup",
+                width: 200,
+                props: { tab: "tab", target: { id: tab.id, space: activeSpace.id } },
+              });
+            }
+          })
+          .when(Boolean(program?.icon), (el) =>
+            el.child(
+              div()
+                .flex_none()
+                .opacity(active ? 1 : 0.7)
+                .child(program.tint ? svg(program.icon).size(15).text_color(ink) : image(program.icon).size(15)),
+            ),
+          )
+          .when(!program?.icon, (el) =>
+            el.child(div().text_size(11).font_bold().text_color(ink).child(label[0]?.toUpperCase() ?? "T")),
+          )
+          .when(Boolean(dotColor), (el) =>
+            el.child(
+              div()
+                .absolute()
+                .right(3)
+                .bottom(3)
+                .size(6)
+                .rounded(99)
+                .border_1()
+                .border_color(t.chrome ?? t.background)
+                .bg(dotColor),
+            ),
+          );
+      });
+
+      return v_flex()
+        .id("workers-dock")
+        .size_full()
+        .min_h(0)
+        .py(6)
+        .gap(4)
+        .items_center()
+        .bg(t.chrome ?? t.background)
+        .on_size_change((sz, cx) => {
+          if (Math.abs(sz.width - this.width) > 4) {
+            this.width = sz.width;
+            cx.notify();
+          }
+        })
+        .child(
+          div()
+            .id("wd-rail-new")
+            .size(28)
+            .flex_none()
+            .flex()
+            .items_center()
+            .justify_center()
+            .rounded(6)
+            .text_color(t.muted)
+            .cursor_pointer()
+            .hover((s) => s.bg(t.hover).text_color(t.foreground))
+            .tooltip("New tab")
+            .on_mouse_down("left", stop)
+            .on_click(() => openOverlay({ mod: "new-menu", kind: "popup", width: 250, height: 512 }))
+            .child(svg("mods/workspace-chrome/plus.svg").size(15)),
+        )
+        .child(
+          v_flex()
+            .id("wd-rail-list")
+            .w_full()
+            .flex_1()
+            .min_h(0)
+            .gap(4)
+            .items_center()
+            .overflow_y_scroll()
+            .children(railItems),
+        );
+    }
+
     if (this.collapsed) {
       return v_flex()
         .id("workers-dock")
         .size_full()
         .bg(t.chrome ?? t.background)
         .justify_center()
+        .on_size_change((sz, cx) => {
+          if (Math.abs(sz.width - this.width) > 4) {
+            this.width = sz.width;
+            cx.notify();
+          }
+        })
         .child(header);
     }
 
@@ -334,6 +458,12 @@ export default class WorkersDock extends View {
       .size_full()
       .min_h(0)
       .bg(t.chrome ?? t.background)
+      .on_size_change((sz, cx) => {
+        if (Math.abs(sz.width - this.width) > 4) {
+          this.width = sz.width;
+          cx.notify();
+        }
+      })
       .child(header)
       .child(
         v_flex()
