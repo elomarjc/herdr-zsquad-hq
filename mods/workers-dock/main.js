@@ -243,6 +243,8 @@ export default class WorkersDock extends View {
       .w_full()
       .h(28)
       .px(10)
+      .border_t_1()
+      .border_color(t.border)
       .items_center()
       .justify_between()
       .flex_none()
@@ -450,7 +452,7 @@ export default class WorkersDock extends View {
       ? h_flex()
           .id("wd-switch-banner")
           .mx(8)
-          .mb(4)
+          .mb(8)
           .px(9)
           .h(28)
           .flex_none()
@@ -623,6 +625,7 @@ export default class WorkersDock extends View {
       .id("workers-dock")
       .size_full()
       .min_h(0)
+      .justify_end()
       .bg(t.chrome ?? t.background)
       .on_size_change((sz, cx) => {
         if (Math.abs(sz.width - this.width) > 4) {
