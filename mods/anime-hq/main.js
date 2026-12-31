@@ -968,15 +968,14 @@ export default class AnimeHQ extends View {
       );
   }
 
-  renderControlStrip(rect) {
-    // Sleek minimal floating controls tucked cleanly onto the thin dark wood strip above the TV
-    const topY = Math.max(3, Math.round(rect.y + (38 / SCENE_H) * rect.h * 0.2));
+  renderControlStrip() {
+    // Sleek minimal floating controls tucked cleanly into the empty bottom-left corner of the War Room
     return h_flex()
       .id("wr-voice-controls")
       .absolute()
-      .right(10)
-      .top(topY)
-      .h(18)
+      .left(10)
+      .bottom(10)
+      .h(20)
       .items_center()
       .gap(5)
       .child(
