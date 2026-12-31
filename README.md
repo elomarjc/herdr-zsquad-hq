@@ -1,92 +1,55 @@
-<p align="center">
-  <img src="docs/hero-banner.png" alt="Herdr Z-Squad HQ — Anime Command Center" width="100%" />
-</p>
+# Herdr Z-Squad HQ
 
-<h1 align="center">Herdr Z-Squad HQ</h1>
+Turn [Herdr](https://herdr.dev) into your own animated squad HQ — talk to your agents, delegate across repos, track live briefings on the wall TV, and monitor multi-account quota tanks on the table.
 
 <p align="center">
-  <strong>An animated Herdr workspace skin with specialist delegation, live PowerPoint TV briefings, character voices, and dynamic multi-account quota tanks.</strong>
+  <img src="docs/demo.gif" alt="Herdr Z-Squad HQ demo" width="100%" />
 </p>
+
+## What’s Included (Complete Setup)
+
+| Piece | Included Path | What It Does |
+| :--- | :--- | :--- |
+| **Layout & Spacing** | `layouts/anime-hq.json` | 3-column Herdr layout with pane gaps, rounded corners, and sidebar sizing. |
+| **Spaces Sidebar & Repo Logos** | `mods/anime-side/` | Animated `Command Center` card (assets protected in `assets/`), auto-discovers repos (`github-sync.js`), and auto-pulls real repo favicons/logos (`sync-space-icons.py`). |
+| **War Room & TV Briefings** | `mods/anime-hq/` | Boardroom characters, mouth lip-sync patches, nameplate glows (`?` / `✓` / `i`), and the **auto-cycling Presentation TV** summarizing live `LIVE`/`DONE`/`BLOCKED` tasks, changed files, and commits. |
+| **Dynamic Quota Console** | `mods/anime-hq/sprites/warroom-scene-{0,1,2,3}.png` | Matches connected accounts (**0 = empty, 1/2/3-bay** gunmetal & bronze console). `G` (cyan) = Gemini, `C` (amber/red) = Claude, with `5h` & `wk` reset timers. Click any bay to refresh. |
+| **Voices & Cloning** | `voice_engine.py`, `rvc_server.py`, `chatterbox_server.py` | Zero-VRAM `edge-tts` default, Chatterbox zero-shot voice cloning, and RVC v2 character voices (heavy model weights excluded — listed in `manifest.json`). |
+| **Delegation & Account Pool** | `scripts/{squad-delegate,agy-pool,switch-agy}.mjs` | Multi-CLI routing (`--agent agy\|claude\|codex\|opencode\|gemini`) + soonest-reset quota routing (`agy-pool best`). |
+| **Agent Instructions** | `AGENTS.md`, `templates/GEMINI.md.template` | Teaches your AI to auto-match a voice when swapping characters, respect GPU VRAM, and route tasks properly. |
 
 <p align="center">
-  <img src="https://img.shields.io/badge/Platform-Windows%2011%20%2F%20Herdr-0ea5e9?style=flat-square" />
-  <img src="https://img.shields.io/badge/CLIs-agy%20%7C%20Claude%20Code%20%7C%20Codex%20%7C%20OpenCode%20%7C%20Gemini-00ff66?style=flat-square" />
-  <img src="https://img.shields.io/badge/Bundle-~25%20MB%20(No%20Heavy%20Models)-6366f1?style=flat-square" />
+  <img src="docs/preview-tv-deck.png" alt="Presentation TV live briefing screen" width="80%" />
 </p>
 
----
+## Setup
 
-## Live Preview
-
-<p align="center">
-  <img src="docs/demo.gif" alt="Command Center card & dynamic 1/2/3-bay tabletop quota console" width="100%" />
-</p>
-
-### Presentation TV (Live Briefing Screen)
-
-<p align="center">
-  <img src="docs/preview-tv-deck.png" alt="Z-Squad HQ Presentation TV auto-syncing live CLI briefings" width="90%" />
-</p>
-
-The wall-mounted OLED screen behind the squad turns active terminal sessions into a **live auto-cycling slide deck** — showing which agents are `LIVE`, `DONE`, or `BLOCKED`, changed-file counts, commits, and current request summaries. When a character's nameplate lights up (`?` question, `✓` finished, `i` reply), clicking it jumps straight to that pane and speaks the briefing.
-
-### War Room & Dynamic Tabletop Console
-
-| Full War Room | 1 / 2 / 3-Bay Console (Matches Connected Accounts) |
-| :---: | :---: |
-| <img src="docs/preview-hq.png" alt="Z-Squad HQ War Room" width="280" /> | <img src="docs/preview-holders.png" alt="1, 2, and 3 bay holders" width="540" /> |
-
----
-
-## Quick Start
-
+**Manual:**
 ```powershell
 git clone https://github.com/elomarjc/herdr-zsquad-hq.git
 cd herdr-zsquad-hq
 .\setup.ps1
 ```
+Then press `Ctrl+Shift+L` in Herdr → select **`anime-hq`**.
 
-`setup.ps1` checks prerequisites (`node`, `python`, `agy`, `herdr-app`, `herdr-core`, optional `ffmpeg`), prompts for your Commander name, repos folder, hub name (`Command Center`), and 1–3 Google accounts, installs the mods/layout/scripts, validates with `herdr-app check`, and prints login steps. Switch layout to **`anime-hq`** (`Ctrl+Shift+L`).
+**Or paste this into Claude Code / Codex / Gemini / `agy`:**
+> Set up `herdr-zsquad-hq` from this repo by reading `AGENTS.md`, `manifest.json`, and running `.\setup.ps1`. Configure my repos folder, sync repo favicons with `sync-space-icons.py`, set up `edge-tts` voices (ask if I want Chatterbox/RVC cloning from `docs/VOICE_CLONING.md`), keep `command-center-*.png` in `mods/anime-side/assets/`, and verify both mods with `herdr-app check`.
 
----
-
-## Tabletop Quota Dashboard
-
-The gunmetal & bronze console switches automatically between **empty table (0)**, **1-bay**, **2-bay**, and **3-bay** to match your connected accounts:
-
-- **Cyan tank (`G`)** — Gemini pool (`min(5-hour %, weekly %)` remaining).
-- **Amber/red tank (`C`)** — Claude & GPT pool (turns **red** at `<= 10%`).
-- **Below bezel** — account label, Gemini timers (`<5h> · <weekly>`), and Claude weekly reset (`C:<reset>` / `C:ok`).
-- **Click any bay** — runs `agy-pool status --refresh`.
-
----
-
-## Commands
+## Key Commands
 
 ```powershell
-# Multi-account pool & soonest-reset routing (agy)
-agy-pool status --refresh
-agy-pool best                  # Prioritize whichever quota timer resets soonest
-agy-pool model <tab> <helium|neon-medium|neon-high|sonnet-medium>
+agy-pool status --refresh     # Live accounts, models & quotas
+agy-pool best                 # Soonest-reset account priority
 agy-pool handoff <tab> [--to <tab>] [--step-up] [--dry-run]
-agy-pool watch [--interval 30] [--auto-handoff]
-
-# Delegate across any specialist & any coding CLI
-squad-delegate --role itachi --space my-app --task "Trace the auth bug"
-squad-delegate --agent claude --role piccolo --space my-app --task "Design the API"
-squad-delegate --role vegeta --space my-app --step-up --task "Deep security audit"
+squad-delegate --role itachi --space my-app --task "Fix the bug"
+squad-delegate --agent claude --role piccolo --space my-app --task "Plan API"
 ```
 
-Default model policy: **`Gemini Helium (High)`** → step-up **`Gemini Neon (Medium/High)`** → Claude fallback **`Claude Sonnet 5.5 (Medium)`**.
-
----
+Default models: **`Gemini Helium (High)`** → step-up **`Gemini Neon (Medium/High)`** → fallback **`Claude Sonnet 5.5 (Medium)`**.
 
 ## Docs
 
-- **[Voice Cloning (`docs/VOICE_CLONING.md`)](docs/VOICE_CLONING.md)** — `edge-tts`, Chatterbox zero-shot cloning, RVC v2, and Ollama summaries.
-- **[Character Swapping (`docs/CHARACTER_SWAP.md`)](docs/CHARACTER_SWAP.md)** — sprites, mouth patches, nameplate glows, and auto-matching a voice for new characters.
-- **[Multi-CLI Support (`docs/MULTI_CLI_SUPPORT.md`)](docs/MULTI_CLI_SUPPORT.md)** — Claude Code, Codex, OpenCode, Gemini CLI, and `agy`.
-- **[External Downloads (`manifest.json`)](manifest.json)** — heavy models excluded from this repo (RVC weights, Ollama, optional ComfyUI Ideogram 4.6).
-- **[Agent Rules (`AGENTS.md`)](AGENTS.md)** — keeps AI assistants auto-matching voices, respecting GPU VRAM, and protecting `assets/`.
-
-No personal emails, phone numbers, API keys, credentials, or heavy model weights are bundled.
+- [`docs/VOICE_CLONING.md`](docs/VOICE_CLONING.md) — `edge-tts`, Chatterbox cloning, RVC v2, Ollama
+- [`docs/CHARACTER_SWAP.md`](docs/CHARACTER_SWAP.md) — swapping characters + auto-matching voices
+- [`docs/MULTI_CLI_SUPPORT.md`](docs/MULTI_CLI_SUPPORT.md) — Claude Code, Codex, OpenCode, Gemini CLI, `agy`
+- [`manifest.json`](manifest.json) — optional external downloads not bundled in git
