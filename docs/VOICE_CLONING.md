@@ -73,9 +73,19 @@ This is the exact workflow used for both **Jacob** and **Sheikh** (better clarit
 
 ## 4. Test & Local Summaries
 
+`voice_engine.py` auto-starts `rvc_server.py` **silently in the background** (no visible terminal window) using `CREATE_NO_WINDOW` and a startup lockfile to prevent duplicate servers:
+
 ```powershell
-& "$env:USERPROFILE\.zsquad-rvc-venv\Scripts\python.exe" "$env:USERPROFILE\.config\herdr-app\mods\anime-hq\rvc_server.py"
 python "$env:USERPROFILE\.config\herdr-app\mods\anime-hq\voice_engine.py" speak piccolo "Systems online, Commander."
+```
+
+If you ever want to pre-launch `rvc_server.py` manually without a visible terminal window:
+
+```powershell
+Start-Process -FilePath "$env:USERPROFILE\.zsquad-rvc-venv\Scripts\python.exe" `
+  -ArgumentList "`"$env:USERPROFILE\.config\herdr-app\mods\anime-hq\rvc_server.py`"" `
+  -WorkingDirectory "$env:USERPROFILE\.config\herdr-app\mods\anime-hq\rvc_models" `
+  -WindowStyle Hidden
 ```
 
 Install [Ollama](https://ollama.com/download) (`ollama pull gemma4:12b` or `qwen3:8b`) for live spoken summaries and Q&A.

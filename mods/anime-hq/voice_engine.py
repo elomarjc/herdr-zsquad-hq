@@ -691,21 +691,42 @@ def ensure_rvc_server(wait_sec: float = 20.0) -> bool:
         return True
     if not RVC_PY.exists() or not RVC_SERVER.exists():
         return False
-    flags = 0x08000000 | 0x00000008 if os.name == "nt" else 0
+    lock_file = TMP_DIR / "rvc_start.lock"
+    already_starting = False
     try:
-        subprocess.Popen(
-            [str(RVC_PY), str(RVC_SERVER)],
-            cwd=str(RVC_MODELS_DIR),
-            stdin=subprocess.DEVNULL,
-            stdout=subprocess.DEVNULL,
-            stderr=subprocess.DEVNULL,
-            creationflags=flags,
-        )
+        if lock_file.exists() and (time.time() - lock_file.stat().st_mtime) < 45.0:
+            already_starting = True
     except Exception:
-        return False
+        pass
+    if not already_starting:
+        try:
+            lock_file.write_text(str(os.getpid()), encoding="utf-8")
+        except Exception:
+            pass
+        # Use CREATE_NO_WINDOW alone (combining with DETACHED_PROCESS causes Windows to ignore it)
+        flags = 0x08000000 if os.name == "nt" else 0
+        try:
+            subprocess.Popen(
+                [str(RVC_PY), str(RVC_SERVER)],
+                cwd=str(RVC_MODELS_DIR),
+                stdin=subprocess.DEVNULL,
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+                creationflags=flags,
+            )
+        except Exception:
+            try:
+                lock_file.unlink(missing_ok=True)
+            except Exception:
+                pass
+            return False
     t0 = time.time()
     while time.time() - t0 < wait_sec:
         if rvc_health(timeout=1.0) is not None:
+            try:
+                lock_file.unlink(missing_ok=True)
+            except Exception:
+                pass
             return True
         time.sleep(0.5)
     return False
@@ -797,7 +818,7 @@ def get_audio_duration(path: Path) -> float:
 
 def play_mp3_detached(mp3_path: Path):
     kill_pid_file(PID_FILE)
-    flags = 0x08000000 | 0x00000008 if os.name == "nt" else 0  # CREATE_NO_WINDOW | DETACHED_PROCESS
+    flags = 0x08000000 if os.name == "nt" else 0  # CREATE_NO_WINDOW only (avoid DETACHED_PROCESS spawning Windows Terminal)
     proc = subprocess.Popen(
         ["ffplay", "-nodisp", "-autoexit", "-loglevel", "quiet", str(mp3_path)],
         stdin=subprocess.DEVNULL,
