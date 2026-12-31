@@ -402,46 +402,17 @@ export default class AnimeHQ extends View {
     const noticeablySooner = best.mins + 15 < fromSoon.mins;
     if (!noticeablySooner) return;
 
-    const focusBest = () => {
-      if (best.tab) run("tab.select", { id: best.tab });
-      if (best.pane) run("pane.focus", { pane: best.pane });
-      else run("pane.focus", { terminal: best.addr });
-      run("agent.focus", { terminal: best.addr });
-    };
-
-    setShared("agy.switchSnoozeUntil", Date.now() + 60 * 1000);
-    if (shared("agy.autoSwitch") === true) {
-      focusBest();
-      exec("node", [AGY_POOL_SCRIPT, "handoff", finishedAddr, "--to", best.addr, "--reason", "reset"], { timeout: 20000 })
-        .then(() => {
-          focusBest();
-          notify({
-            title: `Auto-switched to ${best.account.split("@")[0]} (${best.addr})`,
-            body: `Resets soonest (${best.resetStr}). Context handed off cleanly.`,
-            level: "success",
-            timeout: 5000,
-          });
-        })
-        .catch(() => {});
-      return;
-    }
-
-    openOverlay({
-      mod: "account-switch",
-      kind: "dialog",
-      width: 540,
-      height: 245,
-      props: {
-        fromAddr: finishedAddr,
-        fromAccount: fromMeta.account,
-        fromReset: fromSoon.resetStr,
-        toAddr: best.addr,
-        toTab: best.tab,
-        toPane: best.pane,
-        toAccount: best.account,
-        toReset: best.resetStr,
-        toQuota: best.quotaStr,
-      },
+    // Use a small native right-side toast notification — zero giant dialog, zero auto-pasting!
+    setShared("agy.switchSnoozeUntil", Date.now() + 15 * 60 * 1000);
+    const shortName = best.account.split("@")[0];
+    notify({
+      title: `Switch to ${shortName}?`,
+      body: `Resets in ${best.resetStr} (${best.quotaStr}) · Click to switch`,
+      level: "info",
+      timeout: 12000,
+      action: best.tab
+        ? { name: "tab.select", args: { id: best.tab } }
+        : { name: "agent.focus", args: { terminal: best.addr } },
     });
   }
 
