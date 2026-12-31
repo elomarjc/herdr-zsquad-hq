@@ -79,7 +79,7 @@ if ($NonInteractive) {
 
   $installVoices = $false
   if (-not $SkipVoices -and $hasPy) {
-    $vAns = Read-Host "`nInstall lightweight voice dependencies (edge-tts, faster-whisper) now? [y/N]"
+    $vAns = Read-Host "`nDownload exact studio voice stack (Kokoro v1.0 ONNX + .zsquad-rvc-venv with infer-rvc-python/CUDA)? [y/N]"
     $installVoices = ($vAns -match "^y(es)?$")
   }
 }
@@ -173,10 +173,24 @@ $cfgObj = @{
 }
 $cfgObj | ConvertTo-Json -Depth 5 | Set-Content (Join-Path $HerdrDir "zsquad-config.json") -Encoding UTF8
 
-# 9. Optional lightweight voice deps (fetched, NOT bundled!)
+# 9. Optional exact live voice pipeline (Kokoro v1.0 ONNX -> RVC v2 CUDA, fetched — NOT bundled!)
 if ($installVoices) {
-  Write-Host "`nInstalling voice Python packages (edge-tts, faster-whisper, numpy, soundfile, scipy)..." -ForegroundColor Cyan
-  & python -m pip install --upgrade edge-tts faster-whisper numpy soundfile scipy
+  $kokoroDir = Join-Path $UserHome ".zsquad-kokoro"
+  New-Item -ItemType Directory -Force -Path $kokoroDir | Out-Null
+  Write-Host "`nDownloading Kokoro v1.0 ONNX + voices-v1.0.bin (~337 MB)..." -ForegroundColor Cyan
+  curl.exe -L -o (Join-Path $kokoroDir "kokoro-v1.0.onnx") "https://github.com/thewh1teagle/kokoro-onnx/releases/download/model-files-v1.0/kokoro-v1.0.onnx"
+  curl.exe -L -o (Join-Path $kokoroDir "voices-v1.0.bin") "https://github.com/thewh1teagle/kokoro-onnx/releases/download/model-files-v1.0/voices-v1.0.bin"
+
+  $rvcVenv = Join-Path $UserHome ".zsquad-rvc-venv"
+  if (-not (Test-Path $rvcVenv)) {
+    Write-Host "Creating isolated RVC venv at $rvcVenv..." -ForegroundColor Cyan
+    & python -m venv $rvcVenv
+  }
+  $rvcPy = Join-Path $rvcVenv "Scripts\python.exe"
+  & $rvcPy -m pip install --upgrade pip
+  & $rvcPy -m pip install torch torchaudio --index-url https://download.pytorch.org/whl/cu128
+  & $rvcPy -m pip install infer-rvc-python kokoro-onnx faiss-cpu soundfile numpy scipy faster-whisper edge-tts
+  Write-Host "Drop rmvpe.pt and character <id>.pth + <id>.index files into $HerdrDir\mods\anime-hq\rvc_models\ (see docs\VOICE_CLONING.md)." -ForegroundColor Yellow
 }
 
 # 10. Validate mods with herdr-app check

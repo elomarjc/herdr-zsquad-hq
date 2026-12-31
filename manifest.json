@@ -1,42 +1,63 @@
 {
-  "name": "herdr-zsquad-starter",
+  "name": "herdr-zsquad-hq",
   "version": "1.0.0",
-  "description": "Shareable Herdr + Z-Squad HQ + Command Center + Multi-Account agy-pool starter kit (no large models, personal repos, or credentials included).",
+  "description": "Shareable Herdr + Z-Squad HQ + Command Center + Kokoro v1.0 / RVC v2 voice server + Multi-Account agy-pool starter kit (no heavy weights, personal repos, or credentials included).",
   "included_custom_assets": [
     "mods/anime-hq/sprites/ (warroom-scene-0/1/2/3.png Ideogram 4.6 holders, character sprites, talk patches, tent glows, PPT assets)",
-    "mods/anime-side/space-icons/command-center-banner.png and command-center.png",
+    "mods/anime-side/assets/command-center-banner.png and command-center.png",
     "layouts/anime-hq.json",
     "scripts/agy-pool.mjs, scripts/squad-delegate.mjs, scripts/switch-agy.mjs"
   ],
-  "excluded_downloadables": {
-    "voice_python_packages": {
-      "required_for": "Real-time voice replies & mic STT inside anime-hq",
-      "pip_install": [
-        "edge-tts",
-        "faster-whisper",
-        "numpy",
-        "soundfile",
-        "scipy"
-      ],
-      "system_tools": [
-        "ffmpeg (must include ffplay on PATH)"
-      ]
+  "required_voice_pipeline": {
+    "description": "Exact live voice stack: Kokoro v1.0 ONNX (CPU, 0 VRAM) -> RVC v2 + HuBERT + RMVPE + FAISS (CUDA, preloaded on 127.0.0.1:18499)",
+    "kokoro_dir": "%USERPROFILE%\\.zsquad-kokoro\\",
+    "kokoro_downloads": [
+      {
+        "file": "kokoro-v1.0.onnx",
+        "size_mb": 310,
+        "url": "https://github.com/thewh1teagle/kokoro-onnx/releases/download/model-files-v1.0/kokoro-v1.0.onnx"
+      },
+      {
+        "file": "voices-v1.0.bin",
+        "size_mb": 27,
+        "url": "https://github.com/thewh1teagle/kokoro-onnx/releases/download/model-files-v1.0/voices-v1.0.bin"
+      }
+    ],
+    "rvc_venv": "%USERPROFILE%\\.zsquad-rvc-venv",
+    "rvc_pip_packages": [
+      "torch",
+      "torchaudio",
+      "infer-rvc-python",
+      "kokoro-onnx",
+      "faiss-cpu",
+      "soundfile",
+      "numpy",
+      "scipy",
+      "faster-whisper",
+      "edge-tts"
+    ],
+    "rvc_models_dir": "%USERPROFILE%\\.config\\herdr-app\\mods\\anime-hq\\rvc_models\\",
+    "rvc_pitch_extractor": "rmvpe.pt (~173 MB)",
+    "rvc_character_slots": [
+      "jacob", "sheikh", "goku", "vegeta", "gohan", "lelouch", "madara", "itachi", "piccolo", "gojo", "nanami"
+    ],
+    "system_tools": [
+      "ffmpeg (with ffplay on PATH)"
+    ]
+  },
+  "optional_downloads": {
+    "chatterbox_zero_shot_clone": {
+      "venv": "%USERPROFILE%\\.zsquad-chatterbox-venv",
+      "pip_install": ["chatterbox-tts"],
+      "server": "mods/anime-hq/chatterbox_server.py (127.0.0.1:18500)"
     },
-    "optional_ollama_llm": {
+    "ollama_local_llm": {
       "required_for": "Local character voice summarization & Q&A",
       "install_url": "https://ollama.com/download",
-      "suggested_models": [
-        "gemma4:12b",
-        "qwen3:8b"
-      ]
+      "suggested_models": ["gemma4:12b", "qwen3:8b"]
     },
-    "optional_rvc_voice_models": {
-      "required_for": "Custom character RVC voice conversion (not bundled due to ~1.25 GB size)",
-      "target_dir": "%USERPROFILE%\\.config\\herdr-app\\mods\\anime-hq\\rvc_models\\",
-      "note": "Drop your own .pth + .index voice model files into rvc_models/ or use zero-VRAM edge-tts directly."
-    },
-    "optional_comfyui_image_edit": {
-      "required_for": "Local image-edit tweaks (e.g. customizing warroom-scene.png)",
+    "comfyui_image_edit": {
+      "required_for": "Local image edits on warroom-scene.png & character swaps",
       "install_url": "https://github.com/comfyanonymous/ComfyUI",
       "models": [
         "ideogram_4.6_int8_convrot.safetensors -> models/diffusion_models/",

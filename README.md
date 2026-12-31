@@ -14,7 +14,7 @@ Turn [Herdr](https://herdr.dev) into your own animated squad HQ — talk to your
 | **Spaces Sidebar & Repo Logos** | `mods/anime-side/` | Animated `Command Center` card (assets protected in `assets/`), auto-discovers repos (`github-sync.js`), and auto-pulls real repo favicons/logos (`sync-space-icons.py`). |
 | **War Room & TV Briefings** | `mods/anime-hq/` | Boardroom characters, mouth lip-sync patches, nameplate glows (`?` / `✓` / `i`), and the **auto-cycling Presentation TV** summarizing live `LIVE`/`DONE`/`BLOCKED` tasks, changed files, and commits. |
 | **Dynamic Quota Console** | `mods/anime-hq/sprites/warroom-scene-{0,1,2,3}.png` | Matches connected accounts (**0 = empty, 1/2/3-bay** gunmetal & bronze console). `G` (cyan) = Gemini, `C` (amber/red) = Claude, with `5h` & `wk` reset timers. Click any bay to refresh. |
-| **Voices & Cloning** | `voice_engine.py`, `rvc_server.py`, `chatterbox_server.py` | Zero-VRAM `edge-tts` default, Chatterbox zero-shot voice cloning, and RVC v2 character voices (heavy model weights excluded — listed in `manifest.json`). |
+| **Voices & Cloning** | `rvc_server.py`, `voice_engine.py`, `chatterbox_server.py` | **Kokoro v1.0 ONNX → RVC v2** (`HuBERT` + `RMVPE` + `FAISS`, preloaded on CUDA with exact anime IPA lexicon) + optional **Chatterbox** zero-shot cloning. Weights excluded — fetched per [`manifest.json`](manifest.json). |
 | **Delegation & Account Pool** | `scripts/{squad-delegate,agy-pool,switch-agy}.mjs` | Multi-CLI routing (`--agent agy\|claude\|codex\|opencode\|gemini`) + soonest-reset quota routing (`agy-pool best`). |
 | **Agent Instructions** | `AGENTS.md`, `templates/GEMINI.md.template` | Teaches your AI to auto-match a voice when swapping characters, respect GPU VRAM, and route tasks properly. |
 
@@ -33,7 +33,7 @@ cd herdr-zsquad-hq
 Then press `Ctrl+Shift+L` in Herdr → select **`anime-hq`**.
 
 **Or paste this into Claude Code / Codex / Gemini / `agy`:**
-> Set up `herdr-zsquad-hq` from this repo by reading `AGENTS.md`, `manifest.json`, and running `.\setup.ps1`. Configure my repos folder, sync repo favicons with `sync-space-icons.py`, set up `edge-tts` voices (ask if I want Chatterbox/RVC cloning from `docs/VOICE_CLONING.md`), keep `command-center-*.png` in `mods/anime-side/assets/`, and verify both mods with `herdr-app check`.
+> Set up `herdr-zsquad-hq` from this repo by reading `AGENTS.md`, `manifest.json`, and running `.\setup.ps1`. Configure my repos folder, sync repo favicons with `sync-space-icons.py`, set up the **exact Kokoro v1.0 ONNX → RVC v2 (HuBERT + RMVPE + FAISS) voice stack** from `docs/VOICE_CLONING.md` (download `kokoro-v1.0.onnx` + `voices-v1.0.bin`, build `.zsquad-rvc-venv`, guide me on adding `rmvpe.pt` and character `.pth`/`.index` files), keep `command-center-*.png` in `mods/anime-side/assets/`, and verify both mods with `herdr-app check`.
 
 ## Key Commands
 
@@ -49,7 +49,7 @@ Default models: **`Gemini Helium (High)`** → step-up **`Gemini Neon (Medium/Hi
 
 ## Docs
 
-- [`docs/VOICE_CLONING.md`](docs/VOICE_CLONING.md) — `edge-tts`, Chatterbox cloning, RVC v2, Ollama
+- [`docs/VOICE_CLONING.md`](docs/VOICE_CLONING.md) — exact Kokoro v1.0 → RVC v2 server, Chatterbox cloning, Ollama
 - [`docs/CHARACTER_SWAP.md`](docs/CHARACTER_SWAP.md) — swapping characters + auto-matching voices
 - [`docs/MULTI_CLI_SUPPORT.md`](docs/MULTI_CLI_SUPPORT.md) — Claude Code, Codex, OpenCode, Gemini CLI, `agy`
 - [`manifest.json`](manifest.json) — optional external downloads not bundled in git

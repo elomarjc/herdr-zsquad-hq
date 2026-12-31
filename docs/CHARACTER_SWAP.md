@@ -22,11 +22,11 @@ Every character in the HQ war room is modular — you can swap **any** seat (or 
 2. **Edit the seat art locally** with ComfyUI (`Ideogram 4.6` + `Ideogram46Snapback`) so lighting, cel-shading, chair, and nameplate match the existing room. Keep `warroom-scene-0.png` updated and re-run the 0/1/2/3-bay tabletop console composite so all 4 sprites stay synced.
 3. **Create the talking mouth patch** (`talk-patch-<id>.png`) cropped over the lower face with the mouth open and transparent edges.
 4. **Update `roster.js` & `SEATS` in `main.js`** (`id`, name, quips, nameplate coordinates).
-5. **Find & wire a matching voice in `voice_engine.py`:**
-   - **Calm strategist / deep bass:** deep baritone voice, `-8Hz` to `-14Hz`, slower rate (`-6%`).
-   - **High-energy hero / tester:** bright energetic voice, `+4Hz` to `+8Hz`, slightly faster rate (`+5%`).
-   - **Sharp analyst / debugger:** crisp neutral tenor, calm measured cadence (`-2%`).
-   - **Optional RVC / Chatterbox:** place a clean voice reference or `.pth`/`.index` file into `clone_refs/` or `rvc_models/<id>/`.
+5. **Find & wire a matching Kokoro v1.0 → RVC v2 voice in `rvc_server.py` (`MODEL_CFG`):**
+   - **Calm strategist / deep bass:** `am_onyx` or `am_adam`, speed `0.92–0.96`, `index_inf: 0.65`, `protect: 0.33`.
+   - **High-energy hero / tester:** `am_eric`, speed `1.04–1.08`, `index_inf: 0.65`, `protect: 0.42`.
+   - **Sharp British aristocrat / rival:** `bm_george` or `bm_daniel` (`en-gb`), speed `1.05–1.08`, `index_inf: 0.60–0.65`.
+   - Place the character's trained **`.pth` + `.index`** into `rvc_models/<id>/` (or `clone_refs/<id>.wav` for Chatterbox). Keep `edge-tts` strictly as an offline fallback.
 6. **Validate live in Herdr:**
    ```powershell
    herdr-app check "$env:USERPROFILE\.config\herdr-app\mods\anime-hq"

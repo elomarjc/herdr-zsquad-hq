@@ -5,7 +5,7 @@ When working on or customizing this starter kit for a user:
 1. **Character Swaps Always Include a Matching Voice:**
    If the user asks to replace or add a character in Z-Squad, update **both**:
    - The visual assets (`roster.js`, `warroom-scene-{0,1,2,3}.png`, `talk-patch-<id>.png`, `tent-glows/`, `SEATS` in `main.js`), **and**
-   - A **matching voice** in `voice_engine.py` (search/select a fitting `edge-tts` voice + pitch/rate, or configure a `clone_refs/<id>.wav` / `rvc_models/<id>/` slot that matches the character's personality and tone).
+   - A **matching voice** in `rvc_server.py` (`MODEL_CFG` Kokoro base voice + speed + locale + `index_inf` + `protect`) and `voice_engine.py`, plus pointing to the matching **RVC v2 `.pth`/`.index`** slot in `rvc_models/<id>/` (or `clone_refs/<id>.wav` for Chatterbox). Always use the full **Kokoro v1.0 ONNX → RVC v2** pipeline — never downgrade default voices to robotic `edge-tts`.
 2. **Never Bundle Large Models or Personal Secrets:**
    Keep `rvc_models/*.pth`, `rvc_models/*.index`, `clone_refs/*`, emails, phone numbers, API keys, and personal repo icons out of git. List downloadable dependencies in `manifest.json` instead.
 3. **Local Image Editing First:**
