@@ -175,9 +175,9 @@ export class SpaceList {
     cx.timer.every(15000, cx => { if (window()?.visible) this.refreshMachines(cx); });
     // Refresh only when the refs could have changed (see `due`).
     cx.timer.every(250, cx => { if (window()?.visible) this.checkNew(cx); });
-    cx.timer.every(3500, cx => { if (window()?.visible) this.scanActiveProjects(cx); });
+    cx.timer.every(3500, cx => { if (window()?.visible) this.scanActiveProjects(cx, this.lastRepos ?? []); });
     cx.spawn(async (cx2) => {
-      await this.scanActiveProjectsNow();
+      await this.scanActiveProjectsNow(this.lastRepos ?? []);
       cx2.notify();
     });
   }
@@ -846,33 +846,42 @@ export class SpaceList {
       .child(div().absolute().right(2).text_size(10).text_color(tone(t, w.status)).child(glyph(w.status))));
   }
 
-  async scanActiveProjectsNow() {
+  async scanActiveProjectsNow(repos = []) {
     if (this.scanningProjects || checking()) return;
     this.scanningProjects = true;
     try {
       const live = agents();
       const now = Date.now();
-      const knownRepos = Object.keys(SPACE_ICONS);
-      const found = new Map();
+      const validRepos = new Map();
+      for (const name of Object.keys(SPACE_ICONS)) validRepos.set(name.toLowerCase(), name);
+      for (const r of repos || []) {
+        if (r?.name) validRepos.set(r.name.toLowerCase(), r.name);
+      }
 
+      const found = new Map();
       await Promise.all(
         live.map(async (a) => {
           try {
             const res = await hc(["read", a.address]);
             if (res?.code !== 0 || !res.stdout) return;
             const tail = String(res.stdout).replace(/\x1b\[[0-9;?]*[a-zA-Z]/g, "").slice(-2600);
-            const pathHits = [...tail.matchAll(/Desktop[\\/]Github[\\/]([A-Za-z0-9._-]+)/gi)].map((m) => m[1]);
-            let repoName = pathHits.length ? pathHits[pathHits.length - 1] : null;
-            if (!repoName && a.status === "working") {
+            // ONLY match real known repo names (never partial line-wrapped fragments!)
+            const pathHits = [...tail.matchAll(/Desktop[\\/]Github[\\/]([A-Za-z0-9._-]+)/gi)]
+              .map((m) => m[1].toLowerCase())
+              .filter((hit) => validRepos.has(hit));
+            let key = pathHits.length ? pathHits[pathHits.length - 1] : null;
+            if (!key && a.status === "working") {
               const lowerTail = tail.slice(-1000).toLowerCase();
-              repoName = knownRepos.find((r) => r.length >= 5 && new RegExp(`\\b${r.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\b`, "i").test(lowerTail)) ?? null;
+              key = [...validRepos.keys()].find(
+                (r) => r.length >= 5 && new RegExp(`\\b${r.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\b`, "i").test(lowerTail),
+              ) ?? null;
             }
-            if (!repoName) return;
-            const key = repoName.toLowerCase();
+            if (!key) return;
+            const canonical = validRepos.get(key) || key;
             const prev = found.get(key);
             if (!prev || a.status === "working" || prev.status !== "working") {
               found.set(key, {
-                name: repoName,
+                name: canonical,
                 key,
                 address: a.address,
                 tab: a.tab,
@@ -888,6 +897,9 @@ export class SpaceList {
         }),
       );
 
+      for (const k of [...this.activeProjects.keys()]) {
+        if (!validRepos.has(k)) this.activeProjects.delete(k);
+      }
       for (const [k, v] of found.entries()) {
         this.activeProjects.set(k, v);
       }
@@ -899,21 +911,26 @@ export class SpaceList {
     }
   }
 
-  scanActiveProjects(cx) {
+  scanActiveProjects(cx, repos = []) {
     cx.spawn(async (cx2) => {
-      await this.scanActiveProjectsNow();
+      await this.scanActiveProjectsNow(repos);
       cx2.notify();
     });
   }
 
   activeProjectsSection(t, narrow, sp, repos = []) {
+    this.lastRepos = repos;
     if (!this.activeProjects || this.activeProjects.size === 0) return [];
+    const validLower = new Set([
+      ...Object.keys(SPACE_ICONS).map((k) => k.toLowerCase()),
+      ...(repos || []).map((r) => (r.name || "").toLowerCase()),
+    ]);
     const openNames = new Set(sp.map((s) => (s.name || "").trim().toLowerCase()));
     const canonicalByLower = new Map();
     for (const r of repos || []) canonicalByLower.set(r.name.toLowerCase(), r.name);
 
     const items = [...this.activeProjects.values()]
-      .filter((p) => !openNames.has(p.key))
+      .filter((p) => validLower.has(p.key) && !openNames.has(p.key))
       .sort((a, b) => (a.status === "working" ? -1 : 1) - (b.status === "working" ? -1 : 1) || b.seenAt - a.seenAt);
 
     if (items.length === 0) return [];
