@@ -1,4 +1,4 @@
-# Herdr Z-Squad HQ
+# <img src="docs/zsquad-logo.png" alt="Herdr Z-Squad HQ logo" width="32" align="absmiddle" /> Herdr Z-Squad HQ
 
 Turn [Herdr](https://herdr.dev) into your own animated squad HQ — talk to your agents, delegate across repos, track live briefings on the wall TV, and monitor multi-account quota tanks on the table.
 

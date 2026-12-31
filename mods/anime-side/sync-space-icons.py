@@ -11,6 +11,7 @@ from PIL import Image
 MOD_DIR = Path(__file__).resolve().parent
 OUT_DIR = MOD_DIR / "space-icons"
 OUT_DIR.mkdir(parents=True, exist_ok=True)
+CUSTOM_DIR = MOD_DIR / "custom-space-icons"
 REPOS_ROOT = Path(r"{{REPOS_ROOT}}")
 
 # Verified priority sources per repo folder
@@ -221,6 +222,15 @@ def main():
                 if white_bg:
                     dark_mode_white_bg.append(key)
                 print(f"[OK HTML] {repo.name:29s} <- inline data SVG (white_bg={white_bg})")
+            elif CUSTOM_DIR.is_dir():
+                custom = next((CUSTOM_DIR / f"{slug}{ext}" for ext in (".png", ".svg") if (CUSTOM_DIR / f"{slug}{ext}").is_file()), None)
+                if custom is not None:
+                    dest = OUT_DIR / custom.name
+                    shutil.copy2(custom, dest)
+                    space_icons[key] = f"mods/anime-side/space-icons/{custom.name}"
+                    print(f"[OK CUST] {repo.name:29s} <- custom-space-icons/{custom.name}")
+                else:
+                    print(f"[NONE]   {repo.name:30s} (will use clean letter badge fallback)")
             else:
                 print(f"[NONE]   {repo.name:30s} (will use clean letter badge fallback)")
 
