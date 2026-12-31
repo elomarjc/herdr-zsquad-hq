@@ -163,6 +163,8 @@ export class SpaceList {
       this.reposFolded = savedReposFold === null ? true : JSON.parse(savedReposFold);
     } catch { this.reposFolded = true; }
     this.animTick = 0;
+    this.activeProjects = new Map();
+    this.scanningProjects = false;
     if (checking()) return;
     cx.timer.every(120, cx => {
       if (!window()?.visible) return;
@@ -173,6 +175,11 @@ export class SpaceList {
     cx.timer.every(15000, cx => { if (window()?.visible) this.refreshMachines(cx); });
     // Refresh only when the refs could have changed (see `due`).
     cx.timer.every(250, cx => { if (window()?.visible) this.checkNew(cx); });
+    cx.timer.every(3500, cx => { if (window()?.visible) this.scanActiveProjects(cx); });
+    cx.spawn(async (cx2) => {
+      await this.scanActiveProjectsNow();
+      cx2.notify();
+    });
   }
 
   save(key, value) {
@@ -837,6 +844,165 @@ export class SpaceList {
       .child(logo ?? (emoji ? div().text_size(14).child(emoji)
         : letterMark(w.name, STRONG[shared("space.colors")?.[w.id] ?? DEFAULT_COLOR] ?? fill, 18, 10.5)))
       .child(div().absolute().right(2).text_size(10).text_color(tone(t, w.status)).child(glyph(w.status))));
+  }
+
+  async scanActiveProjectsNow() {
+    if (this.scanningProjects || checking()) return;
+    this.scanningProjects = true;
+    try {
+      const live = agents();
+      const now = Date.now();
+      const knownRepos = Object.keys(SPACE_ICONS);
+      const found = new Map();
+
+      await Promise.all(
+        live.map(async (a) => {
+          try {
+            const res = await hc(["read", a.address]);
+            if (res?.code !== 0 || !res.stdout) return;
+            const tail = String(res.stdout).replace(/\x1b\[[0-9;?]*[a-zA-Z]/g, "").slice(-2600);
+            const pathHits = [...tail.matchAll(/Desktop[\\/]Github[\\/]([A-Za-z0-9._-]+)/gi)].map((m) => m[1]);
+            let repoName = pathHits.length ? pathHits[pathHits.length - 1] : null;
+            if (!repoName && a.status === "working") {
+              const lowerTail = tail.slice(-1000).toLowerCase();
+              repoName = knownRepos.find((r) => r.length >= 5 && new RegExp(`\\b${r.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\b`, "i").test(lowerTail)) ?? null;
+            }
+            if (!repoName) return;
+            const key = repoName.toLowerCase();
+            const prev = found.get(key);
+            if (!prev || a.status === "working" || prev.status !== "working") {
+              found.set(key, {
+                name: repoName,
+                key,
+                address: a.address,
+                tab: a.tab,
+                pane: a.pane,
+                owner: a.tab_name || a.address,
+                status: a.status,
+                seenAt: now,
+              });
+            }
+          } catch {
+            // ignore
+          }
+        }),
+      );
+
+      for (const [k, v] of found.entries()) {
+        this.activeProjects.set(k, v);
+      }
+      for (const [k, v] of this.activeProjects.entries()) {
+        if (now - v.seenAt > 10 * 60 * 1000) this.activeProjects.delete(k);
+      }
+    } finally {
+      this.scanningProjects = false;
+    }
+  }
+
+  scanActiveProjects(cx) {
+    cx.spawn(async (cx2) => {
+      await this.scanActiveProjectsNow();
+      cx2.notify();
+    });
+  }
+
+  activeProjectsSection(t, narrow, sp, repos = []) {
+    if (!this.activeProjects || this.activeProjects.size === 0) return [];
+    const openNames = new Set(sp.map((s) => (s.name || "").trim().toLowerCase()));
+    const canonicalByLower = new Map();
+    for (const r of repos || []) canonicalByLower.set(r.name.toLowerCase(), r.name);
+
+    const items = [...this.activeProjects.values()]
+      .filter((p) => !openNames.has(p.key))
+      .sort((a, b) => (a.status === "working" ? -1 : 1) - (b.status === "working" ? -1 : 1) || b.seenAt - a.seenAt);
+
+    if (items.length === 0) return [];
+
+    if (narrow) {
+      return items.map((p, idx) => {
+        const displayName = canonicalByLower.get(p.key) || p.name;
+        const logo = spaceIcon(t, displayName, 18);
+        const fallbackColor = markFill(t, PALETTE[idx % PALETTE.length][0]);
+        const dotColor = p.status === "working" ? (t.working ?? "#f59e0b") : (t.done ?? "#10b981");
+        return railCell(
+          div()
+            .id(`active-proj-rail-${p.key}`)
+            .relative()
+            .size(28)
+            .mt(4)
+            .flex_none()
+            .flex()
+            .items_center()
+            .justify_center()
+            .rounded(7)
+            .bg(t.raised)
+            .cursor_pointer()
+            .hover((s) => s.bg(t.hover))
+            .tooltip(`${displayName} (${p.owner} · ${p.status})`)
+            .on_click(() => {
+              if (p.tab) run("tab.select", { id: p.tab });
+              if (p.pane) run("pane.focus", { pane: p.pane });
+              if (p.address) run("agent.focus", { terminal: p.address });
+            })
+            .child(logo ?? letterMark(displayName, fallbackColor, 18, 9.5))
+            .child(
+              div()
+                .absolute()
+                .right(-1)
+                .bottom(-1)
+                .size(6)
+                .rounded(99)
+                .border_1()
+                .border_color(t.chrome ?? t.background)
+                .bg(dotColor),
+            ),
+        );
+      });
+    }
+
+    return items.map((p, idx) => {
+      const displayName = canonicalByLower.get(p.key) || p.name;
+      const logo = spaceIcon(t, displayName, 16);
+      const fallbackColor = markFill(t, PALETTE[idx % PALETTE.length][0]);
+      const dotColor = p.status === "working" ? (t.working ?? "#f59e0b") : (t.done ?? "#10b981");
+      return h_flex()
+        .id(`active-proj-${p.key}`)
+        .h(28)
+        .mt(3)
+        .px(8)
+        .gap(8)
+        .flex_none()
+        .items_center()
+        .rounded(7)
+        .bg(p.status === "working" ? "#1e293b88" : "#00000000")
+        .text_size(12.5)
+        .cursor_pointer()
+        .hover((s) => s.bg(t.hover))
+        .tooltip(`Active on ${p.owner} (${p.status}) — click to view`)
+        .on_click(() => {
+          if (p.tab) run("tab.select", { id: p.tab });
+          if (p.pane) run("pane.focus", { pane: p.pane });
+          if (p.address) run("agent.focus", { terminal: p.address });
+        })
+        .child(logo ?? letterMark(displayName, fallbackColor, 16, 9.5))
+        .child(
+          div()
+            .flex_1()
+            .min_w(0)
+            .font_medium()
+            .text_color(t.foreground)
+            .truncate()
+            .child(displayName),
+        )
+        .child(
+          div()
+            .flex_none()
+            .text_size(9.5)
+            .text_color(t.dim)
+            .child(p.owner),
+        )
+        .child(div().size(6).rounded(99).bg(dotColor).flex_none());
+    });
   }
 
   githubReposSection(t, sp, repos = []) {

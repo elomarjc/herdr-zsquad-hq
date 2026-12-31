@@ -105,6 +105,7 @@ export default class SheetSide extends View {
     const searchRow = mac && !narrow && !window()?.fullscreen;
     const allSpaces = spaces();
     const spaceRows = this.spaces.rows(t, narrow, allSpaces);
+    const activeProjectRows = this.spaces.activeProjectsSection(t, narrow, allSpaces, this.githubSync?.repos ?? []);
     const repoRows = narrow ? [] : this.spaces.githubReposSection(t, allSpaces, this.githubSync?.repos ?? []);
     const active = allSpaces.find(s => s.active)?.id;
     if (active !== this.revealed || this.spaces.activeAt !== this.revealedAt || this.narrow !== narrow) {
@@ -130,6 +131,7 @@ export default class SheetSide extends View {
         })
         .on_mouse_up("left", (_e, cx) => this.cancelSpaceDrag(cx))
         .children(spaceRows)
+        .children(activeProjectRows)
         .children(repoRows));
   }
 
