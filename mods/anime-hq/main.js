@@ -429,7 +429,7 @@ export default class AnimeHQ extends View {
     openOverlay({
       mod: "account-switch",
       kind: "dialog",
-      width: 470,
+      width: 540,
       height: 245,
       props: {
         fromAddr: finishedAddr,

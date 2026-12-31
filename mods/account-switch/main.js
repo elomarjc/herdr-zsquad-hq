@@ -60,6 +60,42 @@ function executeSwitch(p, { reason = "Switched" } = {}) {
     });
 }
 
+function executeCompactResume(p) {
+  const fromAddr = p.fromAddr;
+  const toAddr = p.toAddr;
+  if (!fromAddr || !toAddr || fromAddr === toAddr) return;
+  const targetLabel = `${shortAcc(p.toAccount)} (${toAddr})`;
+
+  notify({
+    title: `Compacting ${shortAcc(p.fromAccount)}…`,
+    body: `Will focus ${targetLabel} and open /resume once compacted.`,
+    level: "info",
+    timeout: 6000,
+  });
+
+  exec("node", [AGY_POOL_SCRIPT, "compact-resume", fromAddr, "--to", toAddr], { timeout: 45000 })
+    .then((res) => {
+      if (res?.code !== 0) {
+        focusTarget(p);
+        notify({
+          title: `Focused ${targetLabel}`,
+          body: (res?.stderr || res?.stdout || "Run /resume manually.").slice(0, 140),
+          level: "warning",
+          timeout: 7000,
+        });
+      }
+    })
+    .catch((err) => {
+      focusTarget(p);
+      notify({
+        title: `Focused ${targetLabel}`,
+        body: String(err?.message ?? err).slice(0, 140),
+        level: "warning",
+        timeout: 7000,
+      });
+    });
+}
+
 export default class AccountSwitch extends View {
   init(_props, cx) {
     this.handle = cx.focus_handle();
@@ -77,6 +113,13 @@ export default class AccountSwitch extends View {
     const p = props() ?? {};
     setShared("agy.switchSnoozeUntil", Date.now() + 60 * 1000);
     executeSwitch(p, { reason: "Switched" });
+    if (p.overlay) closeOverlay(p.overlay);
+  }
+
+  compactResume() {
+    const p = props() ?? {};
+    setShared("agy.switchSnoozeUntil", Date.now() + 60 * 1000);
+    executeCompactResume(p);
     if (p.overlay) closeOverlay(p.overlay);
   }
 
@@ -189,7 +232,7 @@ export default class AccountSwitch extends View {
         div()
           .text_size(11.5)
           .text_color(t.dim)
-          .child("Hands off recent context and focuses the soonest-resetting account so free quota isn't wasted."),
+          .child("Lean switch sends a 22-line handoff (cheapest on long chats). Compact + Resume condenses context then opens /resume."),
       )
       .child(
         h_flex()
@@ -200,7 +243,7 @@ export default class AccountSwitch extends View {
           .child(
             btn(
               "auto-switch-toggle",
-              autoOn ? "Auto-switch: ON" : "Auto-switch: OFF",
+              autoOn ? "Auto: ON" : "Auto: OFF",
               autoOn ? "#064e3b" : t.raised,
               autoOn ? "#6ee7b7" : t.muted,
               autoOn ? "#10b981" : t.input,
@@ -209,9 +252,10 @@ export default class AccountSwitch extends View {
           )
           .child(
             h_flex()
-              .gap(8)
-              .child(btn("stay", "Stay here", t.raised, t.foreground, t.input, () => this.stay()))
-              .child(btn("yes-switch", "Yes, switch", "#10b981", "#04160e", "#10b981", () => this.switchNow())),
+              .gap(6)
+              .child(btn("stay", "Stay", t.raised, t.foreground, t.input, () => this.stay()))
+              .child(btn("compact-resume", "Compact + Resume", t.raised, "#bae6fd", "#38bdf866", () => this.compactResume()))
+              .child(btn("yes-switch", "Lean switch", "#10b981", "#04160e", "#10b981", () => this.switchNow())),
           ),
       );
   }

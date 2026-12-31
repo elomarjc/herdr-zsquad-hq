@@ -393,7 +393,7 @@ function fmtPct(v) {
   return v === null || v === undefined ? "?" : `${v}%`;
 }
 
-function extractContextTail(screen, maxLines = 38) {
+function extractContextTail(screen, maxLines = 22) {
   const lines = stripAnsi(screen)
     .split(/\r?\n/)
     .map((l) => l.trimEnd());
@@ -895,15 +895,46 @@ async function cmdBest() {
   }
 }
 
+async function cmdCompactResume(args) {
+  const fromAddr = args.find((a) => !a.startsWith("--"));
+  const toIdx = args.indexOf("--to");
+  const toAddr = toIdx !== -1 ? args[toIdx + 1] : null;
+  if (!fromAddr || !toAddr) {
+    console.error("Usage: agy-pool compact-resume <fromTerminal> --to <targetTerminal>");
+    process.exit(1);
+  }
+
+  console.log(`Compacting ${fromAddr} before opening /resume on ${toAddr}...`);
+  await sendSlashCommand(fromAddr, "/compact");
+
+  await sleep(1500);
+  for (let i = 0; i < 34; i++) {
+    try {
+      const data = JSON.parse(await hcAsync(["ls", "--json"]));
+      const t = (data.terminals || []).find((x) => x.address === fromAddr);
+      if (!t || t.status === "idle" || t.status === "done") break;
+    } catch {
+      break;
+    }
+    await sleep(1000);
+  }
+
+  const focused = await focusHerdrTerminal(toAddr);
+  if (focused) console.log(`Focused tab -> ${toAddr}`);
+  await sendSlashCommand(toAddr, "/resume");
+  console.log(`Opened /resume picker on ${toAddr}. Select the compacted conversation to continue.`);
+}
+
 async function main() {
   const [cmd = "status", ...rest] = process.argv.slice(2);
   if (cmd === "status") await cmdStatus(rest);
   else if (cmd === "best") await cmdBest();
   else if (cmd === "model") await cmdModel(rest);
   else if (cmd === "handoff") await cmdHandoff(rest);
+  else if (cmd === "compact-resume") await cmdCompactResume(rest);
   else if (cmd === "watch") await cmdWatch(rest);
   else {
-    console.error("Usage: agy-pool <status|best|model|handoff|watch> [options]");
+    console.error("Usage: agy-pool <status|best|model|handoff|compact-resume|watch> [options]");
     process.exit(1);
   }
 }
